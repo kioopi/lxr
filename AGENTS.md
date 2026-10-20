@@ -1,0 +1,99 @@
+# AGENTS.md
+
+LXR is a personal toolkit for Elixir projects: project setup, quality tooling,
+agent rules and skills. Read `docs/roadmap.md` for where it is going and which
+decisions are already made. Read `prompt.md` for the original vision.
+
+## How LXR is used
+
+LXR has two halves:
+
+1. **mise tasks** in `mise-tasks/` run *before* a project exists. Users load
+   them with a mise remote git include and run `mise run lxr <name> …`.
+   - They create an outer directory containing `mise.toml`, then run
+     `mix igniter.new` inside it, adding LXR as a dependency.
+   - mise task names use `:` (`lxr:ash`). Task files must be executable and
+     use `#USAGE` / `#MISE` headers.
+2. **The Elixir package** runs *inside* a project as a `:dev`/`:test`
+   dependency. It provides:
+   - Igniter tasks in `lib/mix/tasks/` (`mix lxr.*`)
+   - usage rules (`usage-rules.md`, `usage-rules/*.md`)
+   - skills (`usage-rules/skills/<name>/SKILL.md`), synced into projects by
+     `mix usage_rules.sync`
+
+## Directory layout
+
+- The jj/git repository is this directory.
+- The parent directory (`../`) is the "outer" directory. It holds a
+  `mise.toml` with the tool versions and is **not** part of the repo. Never
+  put project files there.
+- The planned layout is in `README.md` (Structure) and roadmap Phase 0. Some
+  of those directories don't exist yet.
+
+## Commands
+
+```sh
+mix deps.get
+mix test
+mix format
+```
+
+Run them from this directory. mise picks up the Elixir and Erlang versions
+from `../mise.toml`. There is no precommit/ci alias yet; it comes in roadmap
+Phase 0.
+
+## Writing Igniter tasks
+
+- Follow the structure of `lib/mix/tasks/lxr.install.ex`:
+  - a separate `Docs` module
+  - an `if Code.ensure_loaded?(Igniter)` guard
+  - a fallback task that explains Igniter is required
+- Naming:
+  - `lxr.install` is the entry point.
+  - `lxr.add.<tool>` installs one tool.
+  - `lxr.gen.<thing>` generates files.
+  - `lxr.quality` composes the quality tasks.
+- **Tasks must be safe to re-run.** Running a task again on a project that
+  already has the setup must change nothing, or only fill in what's missing.
+  Use `on_exists: :skip`, `if_exists:` and similar options. Never blindly
+  overwrite user config.
+- Never edit the precommit alias directly. Go through the shared
+  `Lxr.Precommit` helper, which owns step ordering (see the roadmap).
+- Tools the precommit alias calls run in `:test`. Add them as
+  `only: [:dev, :test], runtime: false`.
+- Every task has tests using `Igniter.Test` (`test_project/1`,
+  `assert_creates/3`, `assert_has_patch/3`, `assert_unchanged/1`). Include a
+  test that running the task a second time changes nothing.
+
+## Standards
+
+These are the standards LXR pushes onto other projects. LXR follows them too.
+
+- **TDD:** write a failing test first, then the smallest change that makes it
+  pass, one slice at a time.
+- **Small iterations:** small, reviewable changes. In Phoenix or Ash work, do
+  the domain/core first and verify it with tests and iex, then the UI.
+- **Docs:**
+  - Every module has a `@moduledoc`, internal ones included. Exclude internal
+    modules from the published docs in `mix.exs` instead of using
+    `@moduledoc false`.
+  - Every public function has a `@doc`.
+  - Exception: the generated `Docs` helper modules of mix tasks.
+- **ADRs:** record decisions that are hard to reverse in `docs/adr/`.
+- **Architecture checks:** use reach (`.reach.exs`). Don't enable the boundary
+  compiler (see the roadmap note).
+- **Dependencies:** keep them up to date. Prefer hex releases; use git deps only
+  where needed (e.g. forks waiting for upstream).
+
+## Version control
+
+- **Jujutsu (`jj`)** runs on top of git. The git working copy is often on a
+  detached HEAD. This is normal; don't "fix" it with branches or resets.
+- Use `git` only for read-only inspection.
+- Don't commit, describe or push unless asked.
+
+## Third-party content
+
+Vendored skills and rules (Zornek, jujutsu-skill, …) are MIT licensed. Keep
+the upstream copyright notice and source in the skill's frontmatter or a
+NOTICE file when copying or adapting them.

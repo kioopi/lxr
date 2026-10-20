@@ -1,0 +1,264 @@
+# LXR Roadmap
+
+LXR collects the tasks, helpers, agent rules and skills used in my Elixir
+projects. It works on both sides of a project's life:
+
+- **Before the project exists:** mise tasks, loaded via remote git include,
+  create the outer directory and run `mix igniter.new`.
+- **Inside the project:** LXR is a `:dev`/`:test` dependency. It brings Igniter
+  tasks (`mix lxr.*`), usage rules and skills.
+
+Every LXR task must be safe to run again. Running a task on an existing project
+should bring that project up to the current baseline, not only set up new ones.
+
+The original idea dump lives in `prompt.md`.
+
+---
+
+## Architecture decisions
+
+These are agreed. Record anything larger as an ADR under `docs/adr/` once that
+exists.
+
+1. **Two halves.**
+   - `mise-tasks/` holds the bootstrap that runs before a project exists.
+   - `lib/mix/tasks/` holds the Igniter tasks that run inside a project.
+2. **Installing LXR means adding a mise include**, nothing else:
+   ```toml
+   [task_config]
+   includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=vX.Y.Z"]
+   ```
+   - `includes` *replaces* the default task directories, so the local directory
+     has to stay in the list.
+   - mise caches remote includes, so a branch ref never updates. Pin tags;
+     `lxr:update` bumps the ref.
+   - Task names use `:`. `mise-tasks/lxr/_default` becomes `lxr` and
+     `mise-tasks/lxr/ash` becomes `lxr:ash`.
+   - Task files need the executable bit committed to git.
+3. **New projects get LXR through Igniter:**
+   `mix igniter.new foo --install lxr@github:kioopi/lxr@vX.Y.Z`.
+   - The mise task passes the same ref it was loaded from, so the bootstrap and
+     the dependency never drift apart.
+   - Igniter always writes `override: true`.
+   - SSH git URLs break Igniter's parser. Use `github:`.
+4. **The dependency shape in consumer projects** is
+   `{:lxr, github: ..., only: [:dev, :test], runtime: false}`.
+   - LXR's own `igniter` dependency becomes `optional: true, runtime: false`.
+5. **Task naming:**
+   - `lxr.install` is the entry point Igniter calls. It composes the others.
+   - `lxr.add.<tool>` installs and configures one tool.
+   - `lxr.gen.<thing>` generates files, such as `.reach.exs` or the ADR scaffold.
+   - `lxr.quality` composes every quality task.
+6. **One module owns the precommit alias.** `Lxr.Precommit.add_step/3` inserts
+   each step in a fixed order, so tools don't fight over the alias.
+   - Phoenix generates `precommit` and vibe_kit generates `ci`. One is the real
+     alias and the other points to it. **Open: which name wins.**
+   - `cli[:preferred_envs]` sets the alias to run in `:test`. Every tool it
+     calls must therefore be available in `:test`.
+7. **Rules and skills ship with the dependency.**
+   - `usage-rules.md`, `usage-rules/*.md` and `usage-rules/skills/<name>/SKILL.md`
+     are synced into projects by `mix usage_rules.sync` with
+     `skills: [package_skills: [:lxr]]`.
+   - Third-party skills are vendored and adapted, not installed live. Keep
+     their MIT notices.
+8. **The devcontainer is its own project.** LXR installs and uses it but does
+   not contain it. See Phase 7.
+9. **Architecture checks use reach, not boundary.** See the boundary note
+   below.
+
+---
+
+## Phases
+
+### Phase 0: Foundation
+- [ ] Project layout as in the README: `mise-tasks/`, `usage-rules/`,
+      `priv/templates/`, `bootstrap/`.
+- [ ] Change the igniter dependency to `optional: true, runtime: false`.
+- [ ] `Lxr.Precommit` helper with step ordering, plus tests.
+- [ ] Decide `precommit` vs `ci` (see decision 6).
+- [ ] LXR's own quality gate: format, credo, dialyzer, docs, doctor, six.
+      LXR should meet its own standards.
+- [ ] e2e harness: `mise run lxr:e2e` generates throwaway plain and Phoenix
+      projects into a temp directory and runs the precommit alias on them.
+      This is what catches upstream tools breaking.
+- [ ] CI for LXR itself, runnable locally as mise tasks (see Phase 6).
+- [ ] Turn `prompt.md` into `docs/vision.md`.
+
+### Phase 1: Bootstrap
+- [ ] Move `new-elixir-dir`, `new-elixir-project` and the `lxr` task from
+      `~/.config/mise` into `mise-tasks/`. Fix these bugs on the way:
+  - mix runs on the global Elixir. Use `mise trust && mise install`, then
+    `mise exec -C <dir> -- mix igniter.new …`.
+  - `>> mise.toml` duplicates the config on re-runs.
+  - `ls-remote | tail -1` can pick release candidates, and the Elixir
+    `-otp-XX` suffix isn't checked against the Erlang version.
+  - Split `--phx true|<args>` into `--phx` and `--phx-args`.
+  - Both scripts have the shebang line twice.
+- [ ] `bootstrap/install`: adds the include without duplicating it and prints a
+      hint.
+- [ ] `lxr:update` task that bumps the pinned ref.
+- [ ] Minimal `lxr.install`:
+  - writes the `usage_rules:` config (the usage_rules installer writes nothing)
+  - extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers
+    docs, `reach_report/`)
+  - adds a CLAUDE.md/AGENTS.md preamble covering jj and the precommit alias
+
+### Phase 2: Quality core (`lxr.quality`)
+Recommended precommit order:
+`compile --warnings-as-errors`, `format --check-formatted`,
+`test --cover --export-coverage default`, `six --import-cover cover`, `crap`,
+`credo --strict`, `doctor`, `docs --warnings-as-errors`, `sobelow --skip --exit`,
+`dialyzer`, `ex_dna`, `reach.check --arch --smells`.
+
+- [ ] **vibe_kit**: compose its installer (credo, dialyzer, ex_dna, reach,
+      ex_slop). Copy its `dialyzer: [plt_add_apps: [:ex_unit]]` setting.
+- [ ] **six**: 100% coverage, via the fork for now
+      (`six@github:kioopi/six@six.install`).
+  - Open a PR to upstream typicalpixel/six.
+  - Six does not enforce `minimum_coverage` under `--export-coverage`. Use
+    `--import-cover` afterwards, as in the order above.
+- [ ] **ex_crap**: `mix crap`. Needs `cover/default.coverdata`. It has no
+      config file, only CLI flags (`--max-score`).
+- [ ] **ex_doc**: generalise `docs/0` from ssg.
+  - Needs `only: [:dev, :test]` so precommit can run docs.
+  - Internal modules keep their moduledocs but are filtered out of the
+    published docs. Preferred: tag them `@moduledoc internal: true` and filter
+    on that metadata in `filter_modules/2`, instead of a hard-coded list.
+    *Check that ex_doc passes the metadata through.*
+- [ ] **doctor** (akoutmos/doctor, MIT, hex `~> 0.23`): generate `.doctor.exs`.
+  - Its README says `only: :dev`. We need `[:dev, :test]` because precommit
+    runs in `:test`.
+  - Thresholds for "every public function and module has docs":
+    `min_module_doc_coverage: 100`, `min_overall_doc_coverage: 100`,
+    `min_overall_moduledoc_coverage: 100`, `raise: true`.
+  - **Open:** does doctor skip `@moduledoc false` modules? If it does, they
+    escape the rule. We may need a custom credo check that forbids
+    `@moduledoc false`.
+  - **Open:** spec coverage threshold (doctor's default is 0).
+- [ ] **sobelow** (repo moved to `sobelow/sobelow`): `--skip --exit`.
+      Non-Phoenix projects get a `.sobelow-conf` with `router: :none`.
+- [ ] Every task updates config safely when re-run and has `Igniter.Test`
+      tests.
+
+#### Note: boundary (via ex_crap) vs reach
+- **They overlap.** Both enforce which modules may depend on which, and both
+  catch the "domain depends on web" kind of violation.
+  - **boundary** (sasa1977, about 1k stars): a compiler. Rules are declared in
+    code (`use Boundary, deps: [...], exports: [...]`) and violations show up
+    as compiler warnings.
+  - **reach**: rules are centralised in `.reach.exs` (layers, forbidden deps,
+    public modules). It also detects smells. vibe_kit already brings it in.
+- **Why ex_crap pulls boundary in.** ex_crap declares
+  `{:boundary, "~> 0.10", runtime: false}` as a required dependency, but only
+  uses it on itself: `use Boundary` in its own modules, plus its own
+  `boundary.spec.check` / `boundary.spec.accept` tasks for checking its own
+  structure.
+- **Is that a problem?** Mostly no. Boundary only enforces anything if a
+  project adds `compilers: [:boundary]` and `use Boundary` itself. The real
+  costs are small:
+  1. extra entries in the lock file
+  2. stray `mix boundary.*` tasks that may tempt agents
+  3. a version conflict, if a project ever adds boundary directly
+- **Decision:** reach is the one architecture tool. Never enable the boundary
+  compiler in LXR projects, and add a usage rule saying so.
+- **Possible upstream PR:** make boundary `only: [:dev, :test]` in ex_crap,
+  since only ex_crap's own repo needs it.
+
+### Phase 3: Agent layer
+- [ ] `usage-rules.md` with LXR's standards:
+  - classic TDD
+  - small iterations
+  - domain/core work first, verified with tests and in iex, then UI
+  - every module has a moduledoc and every public function has a doc
+  - ADRs for decisions that are hard to reverse
+  - up-to-date dependencies
+  - jj as the VCS
+- [ ] Sub-rules: `lxr:phoenix`, `lxr:ash`, `lxr:jj`.
+- [ ] Vendored skills in `usage-rules/skills/`:
+  - [ ] jujutsu (danverbraganza/jujutsu-skill, MIT).
+  - [ ] Zornek's tdd, adr and elixir-deps-update (zorn/dotfiles, MIT, partly
+        derived from mattpocock/skills). They need adapting:
+    - remove the hard-coded `~/.claude/skills/...` script path in
+      elixir-deps-update
+    - adapt the git branch, `gh` PR and worktrunk assumptions to jj
+  - [ ] Review the rest of his skills: diff-review, grill, handoff, retro,
+        to-spec and others.
+- [ ] `lxr.gen.adr`: `docs/adr/` with a template, plus the ex_doc extras glob.
+- [ ] Optional: a `lxr:skills` mise task for personal global skills, wrapping
+      `npx skills add --copy` with `DISABLE_TELEMETRY=1`.
+
+### Phase 4: Phoenix baseline
+Covers everything in the "New Project Baseline" note, after which the note can
+be deleted.
+- [ ] tidewave, live_debugger, phoenix_test and phoenix_test_playwright, plus
+      the e2e test setup (see frmn-play).
+- [ ] daisy_ui_components: `@source` in app.css and `use DaisyUIComponents` in
+      html_helpers. Better: a PR adding an installer upstream.
+- [ ] `lxr.gen.reach`: a layered `.reach.exs` (runtime → web → domain) built
+      from the app name, based on frmn_play.
+- [ ] The usage_rules skill build for `phoenix-framework`.
+
+### Phase 5: Experimental tools (opt-in)
+- [ ] **argus** (hex package **`argus_beam`**): needs Elixir 1.19 / OTP 28.
+      Downloads engines on first run. Precommit step: `--fail-above 0`.
+- [ ] **burnish**: a formatter plugin. Conflicts with Styler; skip it if Styler
+      is present. Needs one `mix format --force`. Very new (0.1.0).
+
+### Phase 6: CI/CD
+- [ ] CI steps as mise tasks (`ci:setup`, `ci:check`, `ci:test`, …), so they run
+      the same locally and in CI.
+- [ ] `lxr.gen.ci github|gitlab`: thin GitHub Actions or GitLab CI wrappers
+      that install mise (e.g. `jdx/mise-action`) and call those tasks.
+- [ ] Caching for deps, `_build` and the dialyzer PLTs.
+- [ ] A dependency-update workflow (Dependabot as a signal, the
+      elixir-deps-update skill for batching updates).
+
+### Phase 7: Devcontainer (separate project)
+**To be discussed when we reach this phase.**
+
+- The devcontainer gets its own repository and project. LXR only installs and
+  configures it (`lxr.add.devcontainer` or a mise task). This keeps LXR's job
+  narrow.
+- Starting point: Peter Ullrich's devcontainer (pushin.eu/pjullrich/devcontainer):
+  - Squid plus iptables domain allow-list, checked at startup
+  - protected paths masked with bind mounts
+  - per-project `.claude`
+  - agents run as a non-root user
+- Changes for my setup:
+  - mise tasks (`dc:up`, `dc:shell`, `dc:claude`, …) instead of Make
+  - install tools with mise from `mise.toml`, so versions have one source,
+    instead of a pinned `hexpm/elixir` image
+  - mount the **outer directory**, since jj workspaces live there; this
+    replaces Ullrich's git-worktree targets
+  - install jj in the container
+  - add hex.pm, GitHub, the Anthropic API and the argus engine host to the
+    allow-list
+- herdr: start with one pane per jj workspace, each running `mise run dc:claude`.
+  The `herdr-containers` mod is young and unreviewed; look at it later.
+
+### Phase 8: Deployment with Xamal
+- [ ] `lxr.add.xamal`: add `{:xamal, "~> 0.7", only: [:dev, :test], runtime: false}`
+      and run `mix xamal.init` (config stubs, hooks, release config, aliases).
+  - Xamal (dmkenney, MIT) is like Kamal, but deploys Elixir releases with Caddy
+    to systemd hosts over SSH. No Docker.
+- [ ] Secrets handling (`.xamal/secrets`) and `.gitignore` entries.
+- [ ] Wire deploys into the Phase 6 CI/CD tasks (deploy on tag or main).
+
+### Phase 9: Ash wizard
+- [ ] `mise run lxr:ash <name>`: an interactive wizard driven by Ash HQ's
+      `data/installer.toml`, fetched at runtime so it stays in sync. It builds
+      `mix igniter.new … --install … --auth-strategy … --setup --yes` and adds
+      LXR.
+- Implementation: either `elixir wizard.exs` with Owl, or `gum`.
+
+### Later: integrations
+Instrumentation (OpenTelemetry, PromEx), analytics, error tracking, and other
+`lxr.add.*` tasks as needs come up.
+
+---
+
+## Upstream contributions that shrink LXR
+- six: get the `six.install` installer merged.
+- daisy_ui_components: an Igniter installer.
+- ex_crap: make boundary dev/test-only.
+- usage_rules: have the installer write the `usage_rules:` config.

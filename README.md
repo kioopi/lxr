@@ -1,8 +1,12 @@
-# Lxr
+# LXR
 
 This is a toolkit for setting up Elixir applications.
 
 It's basically a collection of mix and mise tasks and usage rules.
+
+
+## Usage
+
 
 ## Structure
 
@@ -11,6 +15,10 @@ lxr/
 ├── lib/
 │   └── mix/tasks/ # Contains Igniter based mix tasks
 │       └── lxr.install.ex
+├── priv/
+│   ├── templates/
+│   ├── configs/
+│   └── documentation/
 │
 ├── usage-rules.md
 ├── usage-rules/
@@ -42,4 +50,3 @@ end
 Documentation can be generated with [ExDoc](https://github.com/elixir-lang/ex_doc)
 and published on [HexDocs](https://hexdocs.pm). Once published, the docs can
 be found at <https://hexdocs.pm/lxr>.
-
