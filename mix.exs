@@ -28,9 +28,9 @@ defmodule Lxr.MixProject do
 
   def cli do
     [
+      # No entries for precommit/quick: ex_check runs ex_unit in :test and the
+      # other tools in the current env, whatever the alias's env is.
       preferred_envs: [
-        precommit: :test,
-        ci: :test,
         six: :test,
         "six.detail": :test,
         "six.html": :test
@@ -48,21 +48,18 @@ defmodule Lxr.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
-      {:six, "~> 0.4", only: [:dev, :test], runtime: false}
+      {:six, "~> 0.4", only: [:dev, :test], runtime: false},
+      {:ex_check, "~> 0.17", only: [:dev, :test], runtime: false}
     ]
   end
 
+  # Both gates run on ex_check; tools are configured in .check.exs.
   defp aliases do
     [
-      precommit: [
-        "compile --warnings-as-errors",
-        "format --check-formatted",
-        "six",
-        "credo --strict",
-        "doctor",
-        "docs --warnings-as-errors",
-        "dialyzer"
-      ],
+      # The full gate: before a change counts as done.
+      precommit: ["check --except ex_unit_stale"],
+      # The fast gate: often during development.
+      quick: ["check --fix --only compiler --only formatter --only credo --only ex_unit_stale"],
       ci: ["precommit"]
     ]
   end
