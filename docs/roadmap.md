@@ -106,8 +106,8 @@ exists.
 - [x] CI for LXR itself: `.github/workflows/ci.yml` (actionlint-clean) runs
       `mise run ci:setup`, `ci:check` (deps.get and the gate) and
       `e2e --variant plain|phx`. Tool versions come from `mise.toml`.
-      **Not yet run on GitHub:** the repo has no remote. Verify on the first
-      push (Erlang install time, caches).
+      First run on GitHub passed (2026-12-15): precommit about 3.5 min with a
+      cold cache, e2e plain about 1 min, e2e phx about 2 min.
 - [x] `docs/vision.md`: the original idea dump.
 
 ### Phase 1: Bootstrap
