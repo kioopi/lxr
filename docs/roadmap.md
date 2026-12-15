@@ -133,19 +133,32 @@ exists.
     Elixir version.
 - [x] `mise run lxr:versions`: shows what a version spec resolves to (bats
       tested with fixture version lists).
-- [x] `bootstrap/install [--ref <ref>] [--path <checkout>]`: edits
-      `task_config.includes` with `mise config set --append/--remove`.
+- [x] `bootstrap/install [--mode git|clone] [--ref <ref>] [--path <checkout>]`:
+      edits `task_config.includes` with `mise config set --append/--remove`.
+  - **mise only loads `git::` includes with `experimental = true`**
+    (found when verifying against GitHub). Without `--mode`, the script
+    uses git mode if experimental is already on, and otherwise asks on the
+    terminal: turn on experimental (git mode), or clone to
+    `~/.local/share/lxr` and include that (clone mode). With no terminal, it
+    stops and explains both options.
   - Keeps `~/.config/mise/tasks` when it creates the key, replaces only
     LXR's own entry, and is safe to re-run.
   - Warns about an inline `[tasks.lxr]` in the config.
   - Bats tests run against a temporary `MISE_GLOBAL_CONFIG_FILE`.
-- [x] `mise run lxr:update [--ref <ref>]`: re-runs the install for a ref and
-      clears mise's cached clone of the git include.
+- [x] `mise run lxr:update [--ref <ref>]`: works out the mode from where it
+      runs.
+  - git mode: re-points the include and clears mise's
+    `remote-git-tasks-cache`.
+  - clone mode: moves `$LXR_HOME` to the ref.
+  - Anything else is treated as a development checkout and left alone. A
+    test covers this: a clean jj repo on a detached HEAD looked like a clone
+    to an earlier version of the check.
 - [x] e2e `bootstrap` variant: runs `mise run lxr` from the checkout (jj
       locally, git on CI) and checks the layout, the version pins and the
       first commit.
-- [ ] Verify the git include and `lxr:update` against GitHub (needs this
-      pushed).
+- [ ] Verify both modes and `lxr:update` against GitHub (needs this pushed).
+      The git include with experimental on is already verified: tasks load,
+      exec bits survive, update clears the cache.
 - [ ] Switch your own machine over: run `bootstrap/install`, then remove the
       inline `[tasks.lxr]` and `~/.config/mise/tasks/new-elixir-*`.
 - [ ] Release tags (`v0.1.0`, …) so `--ref` and `--lxr …@<ref>` have

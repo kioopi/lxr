@@ -1,46 +1,127 @@
-# Tests for bootstrap/install. They only ever edit a temporary config file
-# (MISE_GLOBAL_CONFIG_FILE), never the real global mise config.
+# Tests for bootstrap/install and mise-tasks/lxr/update. They only edit a
+# temporary config file (MISE_GLOBAL_CONFIG_FILE) and clone a local fixture
+# repository, never the real global mise config or GitHub.
 
 setup() {
   root="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   install="$root/bootstrap/install"
   export MISE_GLOBAL_CONFIG_FILE="$BATS_TEST_TMPDIR/mise/config.toml"
+  export LXR_HOME="$BATS_TEST_TMPDIR/lxr-home"
+  # No terminal to ask on, unless a test provides answers.
+  export LXR_TTY="$BATS_TEST_TMPDIR/no-tty"
+  unset MISE_EXPERIMENTAL
   git_include="git::https://github.com/kioopi/lxr.git//mise-tasks"
 }
 
 includes() { mise config get -f "$MISE_GLOBAL_CONFIG_FILE" task_config.includes; }
+experimental() { mise config get -f "$MISE_GLOBAL_CONFIG_FILE" settings.experimental 2>/dev/null; }
 
-@test "creates the config and adds the git include on main, after the global tasks dir" {
+# A local stand-in for the GitHub repo: the real install and update scripts,
+# a tag v0.1.0, and one more commit on main.
+make_source_repo() {
+  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
+  export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+  src="$BATS_TEST_TMPDIR/src"
+  mkdir -p "$src/mise-tasks/lxr" "$src/bootstrap"
+  cp "$root/bootstrap/install" "$src/bootstrap/"
+  cp "$root/mise-tasks/lxr/update" "$src/mise-tasks/lxr/"
+  git -C "$src" init --quiet --initial-branch=main
+  echo v1 >"$src/VERSION"
+  git -C "$src" add -A && git -C "$src" commit --quiet -m v1 && git -C "$src" tag v0.1.0
+  echo v2 >"$src/VERSION"
+  git -C "$src" commit --quiet -am v2
+  export LXR_REPO="$src"
+}
+
+@test "with experimental already on, uses the git include without asking" {
+  export MISE_EXPERIMENTAL=1
   run "$install"
   [ "$status" -eq 0 ]
   [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=main\"]" ]
 }
 
-@test "--ref pins the include to a tag" {
-  run "$install" --ref v0.2.0
+@test "--mode git enables experimental in the config and adds the git include" {
+  run "$install" --mode git
   [ "$status" -eq 0 ]
-  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=v0.2.0\"]" ]
+  [ "$(experimental)" = "true" ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=main\"]" ]
 }
 
-@test "running again with another ref replaces the old include" {
-  "$install" --ref v0.1.0
-  run "$install" --ref v0.2.0
-  [ "$status" -eq 0 ]
-  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=v0.2.0\"]" ]
-}
-
-@test "running twice with the same ref changes nothing" {
-  "$install"
-  before="$(cat "$MISE_GLOBAL_CONFIG_FILE")"
+@test "without experimental, a flag or a terminal, it explains the options and changes nothing" {
   run "$install"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--mode git"* && "$output" == *"--mode clone"* ]]
+  [ ! -s "$MISE_GLOBAL_CONFIG_FILE" ]
+}
+
+@test "asks on the terminal: answering 1 chooses the git include" {
+  echo 1 >"$LXR_TTY"
+  run "$install"
+  [ "$status" -eq 0 ]
+  [ "$(experimental)" = "true" ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=main\"]" ]
+}
+
+@test "asks on the terminal: answering 2 chooses a local clone" {
+  make_source_repo
+  echo 2 >"$LXR_TTY"
+  run "$install"
+  [ "$status" -eq 0 ]
+  [ -z "$(experimental)" ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$LXR_HOME/mise-tasks\"]" ]
+}
+
+@test "--mode clone checks out the ref and includes the clone" {
+  make_source_repo
+  run "$install" --mode clone --ref v0.1.0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$LXR_HOME/VERSION")" = v1 ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$LXR_HOME/mise-tasks\"]" ]
+}
+
+@test "--mode clone again moves an existing clone to the new ref" {
+  make_source_repo
+  "$install" --mode clone --ref v0.1.0
+  run "$install" --mode clone --ref main
+  [ "$status" -eq 0 ]
+  [ "$(cat "$LXR_HOME/VERSION")" = v2 ]
+}
+
+@test "lxr:update in a clone moves it to the new ref" {
+  make_source_repo
+  "$install" --mode clone --ref v0.1.0
+  run env usage_ref=main "$LXR_HOME/mise-tasks/lxr/update"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$LXR_HOME/VERSION")" = v2 ]
+}
+
+@test "--ref pins the git include to a tag" {
+  run "$install" --mode git --ref v0.2.0
+  [ "$status" -eq 0 ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=v0.2.0\"]" ]
+}
+
+@test "running again with another mode or ref replaces the old include" {
+  make_source_repo
+  "$install" --mode clone
+  unset LXR_REPO
+  run "$install" --mode git --ref v0.2.0
+  [ "$status" -eq 0 ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=v0.2.0\"]" ]
+}
+
+@test "running twice with the same options changes nothing" {
+  "$install" --mode git
+  before="$(cat "$MISE_GLOBAL_CONFIG_FILE")"
+  run "$install" --mode git
   [ "$status" -eq 0 ]
   [ "$(cat "$MISE_GLOBAL_CONFIG_FILE")" = "$before" ]
 }
 
-@test "--path uses a local checkout instead of the git include" {
-  "$install"
+@test "--path uses a local checkout, needing neither experimental nor a clone" {
   run "$install" --path "$root"
   [ "$status" -eq 0 ]
+  [ -z "$(experimental)" ]
   [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$root/mise-tasks\"]" ]
 }
 
@@ -59,7 +140,7 @@ elixir = "latest"
 [task_config]
 includes = ["~/my-tasks"]
 TOML
-  run "$install"
+  run "$install" --mode git
   [ "$status" -eq 0 ]
   [ "$(includes)" = "[\"~/my-tasks\", \"$git_include?ref=main\"]" ]
   grep -qx 'elixir = "latest"' "$MISE_GLOBAL_CONFIG_FILE"
@@ -68,7 +149,7 @@ TOML
 @test "warns about an inline lxr task that would shadow the included one" {
   mkdir -p "$(dirname "$MISE_GLOBAL_CONFIG_FILE")"
   printf '[tasks.lxr]\nrun = "echo old"\n' >"$MISE_GLOBAL_CONFIG_FILE"
-  run "$install"
+  run "$install" --mode git
   [ "$status" -eq 0 ]
   [[ "$output" == *"[tasks.lxr]"* ]]
 }
@@ -77,4 +158,21 @@ TOML
   run "$install" --frobnicate
   [ "$status" -eq 2 ]
   [ ! -e "$MISE_GLOBAL_CONFIG_FILE" ]
+}
+
+@test "rejects an unknown mode" {
+  run "$install" --mode ftp
+  [ "$status" -eq 2 ]
+  [ ! -e "$MISE_GLOBAL_CONFIG_FILE" ]
+}
+
+@test "lxr:update leaves a development checkout alone, even a clean detached one" {
+  make_source_repo
+  dev="$BATS_TEST_TMPDIR/dev"
+  git clone --quiet "$src" "$dev"
+  git -C "$dev" checkout --quiet --detach v0.1.0
+  run env usage_ref=main "$dev/mise-tasks/lxr/update"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"development checkout"* ]]
+  [ "$(cat "$dev/VERSION")" = v1 ]
 }

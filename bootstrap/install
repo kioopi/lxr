@@ -2,32 +2,45 @@
 # Installs LXR: adds its mise tasks to your global mise task discovery.
 #
 #   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash
-#   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --ref v0.1.0
+#   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --mode clone --ref v0.1.0
 #
 # Options:
-#   --ref <ref>    Branch, tag or commit to load the tasks from (default: main)
-#   --path <dir>   Use a local LXR checkout instead of GitHub (for LXR development)
+#   --mode git     Include the tasks straight from GitHub (a mise `git::`
+#                  include). mise only loads those with `experimental = true`,
+#                  so this mode turns that setting on in your global config.
+#   --mode clone   Clone LXR to $LXR_HOME (default ~/.local/share/lxr) and
+#                  include that directory. Needs no experimental setting.
+#   --ref <ref>    Branch, tag or commit to use (default: main)
+#   --path <dir>   Include a local LXR checkout as it is (for LXR development)
 #
-# It edits `task_config.includes` in your global mise config
-# ($MISE_GLOBAL_CONFIG_FILE, default ~/.config/mise/config.toml):
+# Without --mode: if experimental is already on, git mode is used. Otherwise
+# you're asked which mode to use (on the terminal, also under `curl | bash`).
 #
-#   [task_config]
-#   includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=main"]
-#
-# Setting `includes` replaces mise's default task directories, so when the key
-# is new, the global tasks directory is listed first to keep your own tasks.
-# Running it again replaces LXR's entry and leaves everything else alone.
+# Everything goes into `task_config.includes` in your global mise config
+# ($MISE_GLOBAL_CONFIG_FILE, default ~/.config/mise/config.toml). Setting
+# `includes` replaces mise's default task directories, so when the key is new,
+# the global tasks directory is listed first to keep your own tasks. Running
+# it again replaces LXR's entry and leaves everything else alone.
 
 set -euo pipefail
 
-repo="https://github.com/kioopi/lxr.git"
+repo="${LXR_REPO:-https://github.com/kioopi/lxr.git}"
+home="${LXR_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/lxr}"
+tty="${LXR_TTY:-/dev/tty}"
+mode=""
 ref="main"
 path=""
 
-usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; }
+usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; }
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --mode) mode="${2:?--mode needs a value}"; shift 2 ;;
+    --mode=*) mode="${1#--mode=}"; shift ;;
     --ref) ref="${2:?--ref needs a value}"; shift 2 ;;
     --ref=*) ref="${1#--ref=}"; shift ;;
     --path) path="${2:?--path needs a value}"; shift 2 ;;
@@ -37,24 +50,90 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-command -v mise >/dev/null || { echo "error: mise is not installed (https://mise.jdx.dev)" >&2; exit 1; }
+case "$mode" in
+  "" | git | clone) ;;
+  *) echo "error: unknown --mode '$mode' (expected git or clone)" >&2; exit 2 ;;
+esac
+
+command -v mise >/dev/null || fail "mise is not installed (https://mise.jdx.dev)"
 
 config="${MISE_GLOBAL_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml}"
 
+experimental_on() { [ "$(mise settings get experimental 2>/dev/null)" = true ]; }
+
+choose_mode() {
+  if experimental_on; then
+    echo git
+    return
+  fi
+  if ! { : <"$tty"; } 2>/dev/null; then
+    cat >&2 <<MSG
+error: mise only loads git task includes with its experimental setting on,
+       and it is off. Choose how to install LXR:
+
+  --mode git     turn on experimental in your global mise config and include
+                 the tasks from GitHub
+  --mode clone   clone LXR to $home and include it from there
+
+  e.g.: curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --mode clone
+MSG
+    exit 1
+  fi
+  local answer
+  {
+    echo "mise only loads git task includes with its experimental setting on (it is off)."
+    echo "  1) turn on experimental and include LXR's tasks from GitHub"
+    echo "  2) clone LXR to $home and include it from there"
+    printf 'Choose 1 or 2: '
+  } >&2
+  read -r answer <"$tty" || answer=""
+  case "$answer" in
+    1) echo git ;;
+    2) echo clone ;;
+    *) fail "no choice made (got '$answer')" ;;
+  esac
+}
+
+# Clones LXR to $home, or moves an existing clone, to $ref (detached).
+sync_clone() {
+  if [ -d "$home/.git" ]; then
+    git -C "$home" fetch --quiet --tags --force origin
+  else
+    [ -e "$home" ] && fail "$home exists but is not a git clone"
+    mkdir -p "$(dirname "$home")"
+    git clone --quiet "$repo" "$home"
+  fi
+  git -C "$home" checkout --quiet --detach "origin/$ref" 2>/dev/null ||
+    git -C "$home" checkout --quiet --detach "$ref" ||
+    fail "ref '$ref' not found in $repo"
+}
+
 if [ -n "$path" ]; then
   entry="$(cd "$path" && pwd)/mise-tasks"
-  [ -d "$entry" ] || { echo "error: $entry does not exist; is $path an LXR checkout?" >&2; exit 1; }
+  [ -d "$entry" ] || fail "$entry does not exist; $path is not an LXR checkout"
 else
-  entry="git::$repo//mise-tasks?ref=$ref"
+  [ -n "$mode" ] || mode="$(choose_mode)"
+  case "$mode" in
+    git) entry="git::$repo//mise-tasks?ref=$ref" ;;
+    clone)
+      sync_clone
+      entry="$home/mise-tasks"
+      ;;
+  esac
 fi
 
 mkdir -p "$(dirname "$config")"
 touch "$config"
 
+if [ "$mode" = git ] && ! experimental_on; then
+  mise config set --file "$config" settings.experimental true --type bool >/dev/null
+  echo "Turned on mise's experimental setting (needed for git task includes)."
+fi
+
 set_includes() { mise config set --file "$config" task_config.includes "$1" "${@:2}" >/dev/null; }
 
 if current="$(mise config get --file "$config" task_config.includes 2>/dev/null)"; then
-  # Drop earlier LXR entries (another ref, or a local checkout).
+  # Drop earlier LXR entries (another ref, mode or local checkout).
   grep -o '"[^"]*"' <<<"$current" | tr -d '"' | while IFS= read -r existing; do
     if [ "$existing" != "$entry" ] && [[ "$existing" == *lxr* && "$existing" == *mise-tasks* ]]; then
       set_includes "$existing" --remove

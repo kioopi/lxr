@@ -30,29 +30,39 @@ LXR has two halves:
 
 ## Install
 
-Requires [mise](https://mise.jdx.dev).
+Requires [mise](https://mise.jdx.dev) and git.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash
-# pinned to a tag or commit:
-curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --ref <ref>
 ```
 
-This adds one entry to `task_config.includes` in your global mise config
-(`~/.config/mise/config.toml`):
+LXR's tasks are loaded through `task_config.includes` in your global mise
+config (`~/.config/mise/config.toml`). There are two ways to do that, and the
+script asks which one you want (or pass `--mode`):
 
-```toml
-[task_config]
-includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=main"]
-```
+- **`--mode git`**: include the tasks straight from GitHub:
+  ```toml
+  [task_config]
+  includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=main"]
+  ```
+  mise only loads `git::` includes with its **experimental** setting on, so
+  this mode turns `experimental = true` on in your global config. If it's
+  already on, the script uses this mode without asking.
+- **`--mode clone`**: clone LXR to `~/.local/share/lxr` (or `$LXR_HOME`) and
+  include `~/.local/share/lxr/mise-tasks`. No experimental setting needed.
 
-`~/.config/mise/tasks` is listed first because setting `includes` replaces
-mise's default task directories. Running the script again only replaces LXR's
-entry. mise caches the clone, so to get new versions, run
-`mise run lxr:update` (or `mise run lxr:update --ref <ref>`).
+Both modes take `--ref <branch|tag|commit>` (default `main`), e.g.
+`… | bash -s -- --mode clone --ref <ref>`. `~/.config/mise/tasks` is listed
+first because setting `includes` replaces mise's default task directories.
+Running the script again only replaces LXR's entry.
+
+To update, run `mise run lxr:update` (or `lxr:update --ref <ref>`).
+- In git mode, it clears mise's cached clone. mise never re-fetches it by
+  itself.
+- In clone mode, it moves the clone to the ref.
 
 For LXR development, `bootstrap/install --path <checkout>` includes a local
-checkout instead.
+checkout as it is. `lxr:update` never touches a checkout like that.
 
 ## Creating a project
 
