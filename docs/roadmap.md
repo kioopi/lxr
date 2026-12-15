@@ -161,8 +161,9 @@ exists.
       `lxr:update` works in both modes. With no mode and no terminal, the
       script stops and writes nothing. The interactive prompt is only tested
       through bats (`LXR_TTY`), not on a real terminal yet.
-- [ ] Switch your own machine over: run `bootstrap/install`, then remove the
-      inline `[tasks.lxr]` and `~/.config/mise/tasks/new-elixir-*`.
+- [x] Switched the dev machine over (2026-12-15): clone mode, removed the
+      inline `[tasks.lxr]` and `~/.config/mise/tasks/new-elixir-*` (backed up
+      in `~/.local/share/lxr-migration-backup/`).
 - [ ] Release tags (`v0.1.0`, …) so `--ref` and `--lxr …@<ref>` have
       something stable to pin. Until then the default is `main`.
 - [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
