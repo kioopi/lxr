@@ -28,11 +28,12 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
     to run again on an existing project: steps that are already there are
     left as they are.
 
-    Currently it adds the baseline `precommit` alias (see `Lxr.Precommit`):
+    Currently it sets up the quality gates (see `Lxr.Check`), which run on
+    ex_check:
 
-      * `compile --warnings-as-errors`
-      * `format --check-formatted`
-      * `test`
+      * `mix precommit`: the full gate, before a change counts as done
+      * `mix quick`: the fast gate, often during development
+      * `mix ci`: same as `mix precommit`
 
     ## Example
 
@@ -51,6 +52,8 @@ if Code.ensure_loaded?(Igniter) do
 
     use Igniter.Mix.Task
 
+    alias Igniter.Project.Deps
+
     @impl Igniter.Mix.Task
     def info(_argv, _composing_task) do
       %Igniter.Mix.Task.Info{
@@ -65,9 +68,21 @@ if Code.ensure_loaded?(Igniter) do
     @impl Igniter.Mix.Task
     def igniter(igniter) do
       igniter
-      |> Lxr.Precommit.add_step("compile --warnings-as-errors")
-      |> Lxr.Precommit.add_step("format --check-formatted")
-      |> Lxr.Precommit.add_step("test")
+      |> Lxr.Check.setup()
+      # Igniter fetches dependencies added by an installer only before
+      # queued tasks, so queue the fetch itself.
+      |> Igniter.add_task("deps.get")
+      |> extract_gettext()
+    end
+
+    # ex_check checks that gettext's POT files are up to date. Phoenix
+    # generates them out of date, so extract once.
+    defp extract_gettext(igniter) do
+      if Deps.has_dep?(igniter, :gettext) do
+        Igniter.add_task(igniter, "gettext.extract")
+      else
+        igniter
+      end
     end
   end
 else

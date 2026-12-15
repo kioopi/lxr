@@ -8,7 +8,6 @@ defmodule Lxr do
     * Igniter tasks (`mix lxr.*`) that install and configure tools
     * usage rules and skills, synced with `mix usage_rules.sync`
 
-  See `docs/roadmap.md` for the plan, and `Lxr.Precommit` for how quality
-  checks are added to the `precommit` alias.
+  See `docs/roadmap.md` for the plan, and `Lxr.Check` for the quality gates.
   """
 end

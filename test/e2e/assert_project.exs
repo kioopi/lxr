@@ -12,27 +12,26 @@ defmodule Lxr.E2E.AssertProject do
 
   def run([variant]) when variant in ["plain", "phx"] do
     config = Mix.Project.config()
-    project = Mix.Project.get!()
+    aliases = config[:aliases]
 
-    precommit = config[:aliases][:precommit]
-    preferred_envs = if function_exported?(project, :cli, 0), do: project.cli()[:preferred_envs]
-
-    failures =
-      [
-        expect(
-          config[:aliases][:ci] == ["precommit"],
-          "ci alias delegates to precommit",
-          config[:aliases][:ci]
-        ),
-        expect(preferred_envs[:precommit] == :test, "precommit runs in :test", preferred_envs),
-        expect(preferred_envs[:ci] == :test, "ci runs in :test", preferred_envs),
-        expect_lxr_dep(config[:deps]),
-        expect(
-          in_canonical_order?(precommit),
-          "precommit steps follow Lxr.Precommit.order/0",
-          precommit
-        )
-      ] ++ expect_variant(variant, precommit)
+    # Phoenix generates its own precommit alias; its steps are all covered by
+    # ex_check, so lxr.install replaces it in both variants.
+    failures = [
+      expect(
+        aliases[:precommit] == [Lxr.Check.precommit_command()],
+        "precommit runs the full ex_check gate",
+        aliases[:precommit]
+      ),
+      expect(
+        aliases[:quick] == [Lxr.Check.quick_command()],
+        "quick runs the fast ex_check gate",
+        aliases[:quick]
+      ),
+      expect(aliases[:ci] == ["precommit"], "ci alias delegates to precommit", aliases[:ci]),
+      expect_dep(config[:deps], :lxr),
+      expect_dep(config[:deps], :ex_check),
+      expect_tools()
+    ]
 
     case Enum.reject(failures, &(&1 == :ok)) do
       [] ->
@@ -49,60 +48,36 @@ defmodule Lxr.E2E.AssertProject do
     System.halt(2)
   end
 
-  defp expect_variant("plain", precommit) do
-    [
-      expect(
-        precommit == ["compile --warnings-as-errors", "format --check-formatted", "test"],
-        "plain project gets exactly the baseline steps",
-        precommit
-      )
-    ]
-  end
-
-  defp expect_variant("phx", precommit) do
-    # Phoenix generates its own precommit alias; LXR adds to it without
-    # replacing Phoenix's steps (e.g. its plain `format` stays).
-    [
-      expect(
-        is_list(precommit) and "deps.unlock --unused" in precommit,
-        "keeps Phoenix's deps.unlock step",
-        precommit
-      ),
-      expect(
-        is_list(precommit) and "format" in precommit,
-        "keeps Phoenix's format step",
-        precommit
-      ),
-      expect(is_list(precommit) and "test" in precommit, "has a test step", precommit)
-    ]
-  end
-
-  defp expect_lxr_dep(deps) do
+  defp expect_dep(deps, name) do
     opts =
       Enum.find_value(deps, fn
-        {:lxr, opts} when is_list(opts) -> opts
-        {:lxr, _req, opts} -> opts
+        {^name, opts} when is_list(opts) -> opts
+        {^name, _req, opts} -> opts
         _other -> nil
       end)
 
     expect(
       opts != nil and opts[:only] == [:dev, :test] and opts[:runtime] == false,
-      "lxr is a dev/test-only, runtime: false dependency",
+      "#{name} is a dev/test-only, runtime: false dependency",
       opts
     )
   end
 
-  defp in_canonical_order?(steps) when is_list(steps) do
-    ranks =
-      steps
-      |> Enum.map(&(&1 |> String.split(" ", parts: 2) |> hd()))
-      |> Enum.map(&Enum.find_index(Lxr.Precommit.order(), fn name -> name == &1 end))
-      |> Enum.reject(&is_nil/1)
+  defp expect_tools do
+    tools =
+      if File.exists?(".check.exs") do
+        {config, _binding} = Code.eval_file(".check.exs")
+        Keyword.get(config, :tools, [])
+      end
 
-    ranks == Enum.sort(ranks)
+    names = if is_list(tools), do: Enum.map(tools, &elem(&1, 0)), else: []
+
+    expect(
+      :compiler in names and :ex_unit_stale in names,
+      ".check.exs configures the compiler and ex_unit_stale tools",
+      tools
+    )
   end
-
-  defp in_canonical_order?(_steps), do: false
 
   defp expect(true, _description, _actual), do: :ok
 

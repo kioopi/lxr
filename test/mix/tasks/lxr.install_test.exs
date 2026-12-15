@@ -2,19 +2,41 @@ defmodule Mix.Tasks.Lxr.InstallTest do
   use ExUnit.Case, async: true
   import Igniter.Test
 
+  alias Igniter.Project.Deps
   alias Mix.Tasks.Lxr.Install
 
-  test "it adds the baseline precommit steps" do
-    test_project()
-    |> Igniter.compose_task("lxr.install", [])
+  test "it sets up the ex_check quality gates" do
+    igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+    igniter
     |> assert_has_patch("mix.exs", """
-    + |  defp aliases() do
-    + |    [
-    + |      precommit: ["compile --warnings-as-errors", "format --check-formatted", "test"],
-    + |      ci: ["precommit"]
-    + |    ]
-    + |  end
+    + |      precommit: ["check --except ex_unit_stale"],
     """)
+    |> assert_has_patch("mix.exs", """
+    + |      {:ex_check, "~> 0.17", only: [:dev, :test], runtime: false}
+    """)
+    |> assert_creates(".check.exs")
+  end
+
+  test "it fetches the dependencies it adds" do
+    igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+    assert {"deps.get", []} in igniter.tasks
+  end
+
+  test "it extracts gettext messages, which ex_check checks, in projects with gettext" do
+    igniter =
+      test_project()
+      |> Deps.add_dep({:gettext, "~> 1.0"})
+      |> Igniter.compose_task("lxr.install", [])
+
+    assert Enum.take(igniter.tasks, -2) == [{"deps.get", []}, {"gettext.extract", []}]
+  end
+
+  test "it extracts no gettext messages in projects without gettext" do
+    igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+    refute {"gettext.extract", []} in igniter.tasks
   end
 
   test "it changes nothing when run a second time" do
