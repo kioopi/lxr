@@ -31,10 +31,12 @@ LXR has two halves:
 - Tool versions (Elixir, Erlang) are pinned in `mise.toml` in this directory.
   CI and local work both use it.
 - `.mise/tasks/` holds tasks for developing LXR (`e2e`, `ci:setup`,
-  `ci:check`). `.github/workflows/ci.yml` only calls those tasks; change the
-  tasks, not the workflow.
-  `mise-tasks/` (planned) holds the tasks published to users through the
-  mise include. Don't mix the two.
+  `ci:check`, `test:shell`). `.github/workflows/ci.yml` only calls those
+  tasks; change the tasks, not the workflow.
+  `mise-tasks/` holds the tasks published to users through the mise include
+  (`lxr`, `lxr:versions`, `lxr:update`). Don't mix the two.
+- `bootstrap/install` is published too. It must work on its own, piped from
+  `curl`, without the rest of the repo.
 - The full planned layout is in `README.md` (Layout).
 
 ## Commands
@@ -44,6 +46,7 @@ mix deps.get
 mix test
 mix format
 mix precommit
+mise run test:shell
 mise run e2e
 ```
 
@@ -60,6 +63,19 @@ project with `mix igniter.new --install lxr@path:<this checkout>` and runs that
 project's `mix precommit`. Unit tests with `Igniter.Test` don't catch
 everything a real project hits (dependency resolution, compile in the
 consumer, generated formatting). Use `--keep` to inspect the result.
+
+## Writing shell scripts (mise-tasks/, bootstrap/)
+
+- Use bash with `set -euo pipefail`. mise passes flags as `usage_*`
+  variables, and scripts that are also run directly must fall back to
+  defaults when those are unset.
+- Test them with bats in `test/shell/` (`mise run test:shell`). Never let a
+  test touch the real user config: use `MISE_GLOBAL_CONFIG_FILE`, fixture
+  files and `$BATS_TEST_TMPDIR`.
+- A test that expects failure checks the exact exit status, not just non-zero.
+  Otherwise "command not found" (127) passes it.
+- Anything that needs the network or a full project generation belongs in
+  `mise run e2e`, not in bats.
 
 ## Writing Igniter tasks
 

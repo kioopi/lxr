@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Generate throwaway projects that use this LXR checkout and run their precommit gate"
 #USAGE flag "--variant <variant>" help="Which project to generate" default="all" {
-#USAGE   choices "all" "plain" "phx"
+#USAGE   choices "all" "plain" "phx" "bootstrap"
 #USAGE }
 #USAGE flag "--dir <dir>" help="Parent directory for the generated projects (default: a new temp dir)"
 #USAGE flag "--keep" help="Keep the generated projects even when the run succeeds"
@@ -14,8 +14,10 @@
 # this exercises exactly what users get, but from local source.
 #
 # Variants:
-#   plain  `mix igniter.new` without a framework
-#   phx    Phoenix without Ecto (needs the phx_new archive)
+#   plain      `mix igniter.new` without a framework
+#   phx        Phoenix without Ecto (needs the phx_new archive)
+#   bootstrap  `mise run lxr` from this checkout: outer dir, project-local
+#              mise.toml, VCS init, then the same checks as `plain`
 
 set -euo pipefail
 
@@ -23,10 +25,10 @@ lxr_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 assertions="$lxr_root/test/e2e/assert_project.exs"
 
 case "${usage_variant:-all}" in
-  all) variants=(plain phx) ;;
-  plain | phx) variants=("$usage_variant") ;;
+  all) variants=(plain phx bootstrap) ;;
+  plain | phx | bootstrap) variants=("$usage_variant") ;;
   *)
-    echo "error: unknown variant '${usage_variant}' (expected all, plain or phx)" >&2
+    echo "error: unknown variant '${usage_variant}' (expected all, plain, phx or bootstrap)" >&2
     exit 2
     ;;
 esac
@@ -90,6 +92,46 @@ generate() {
   mix igniter.new "$app" --install "lxr@path:$lxr_root" --yes --yes-to-deps "$@"
 }
 
+# Asserts a condition about the bootstrapped project; prints what failed.
+check() {
+  local description="$1"
+  shift
+  if "$@"; then
+    echo "ok: $description"
+  else
+    echo "FAILED: $description" >&2
+    return 1
+  fi
+}
+
+# Runs `mise run lxr` from this checkout (so the repo's mise-tasks/ are used,
+# not an installed copy) and checks what it created around the project.
+bootstrap() {
+  local app="$1" elixir erlang vcs outer project
+  elixir="$(cd "$lxr_root" && mise current elixir)"
+  erlang="$(cd "$lxr_root" && mise current erlang)"
+  # jj locally; git where jj isn't installed (CI runners).
+  if command -v jj >/dev/null; then vcs=jj; else vcs=git; fi
+  outer="$work/$app"
+  project="$outer/$app"
+
+  (cd "$lxr_root" && mise run lxr "$app" --dir "$work" --elixir "$elixir" --erlang "$erlang" \
+    --lxr "path:$lxr_root" --vcs "$vcs")
+
+  step "Checking the layout mise run lxr created ($vcs)"
+  check "outer dir has a mise.toml" test -f "$outer/mise.toml"
+  check "outer mise.toml pins no tools" bash -c "! grep -q '^\[tools\]' '$outer/mise.toml'"
+  check "project pins elixir $elixir" grep -qx "elixir = \"$elixir\"" "$project/mise.toml"
+  check "project pins erlang $erlang" grep -qx "erlang = \"$erlang\"" "$project/mise.toml"
+  case "$vcs" in
+    jj) check "project is a jj repo with a first commit" \
+      bash -c "cd '$project' && jj log --no-graph -r '@-' -T description | grep -q 'lxr'" ;;
+    git) check "project is a git repo with a first commit" \
+      bash -c "cd '$project' && git log -1 --format=%s | grep -q 'lxr'" ;;
+  esac
+  check "the first commit leaves no untracked files" bash -c "cd '$project' && [ -z \"\$(git status --porcelain)\" ]"
+}
+
 for variant in "${variants[@]}"; do
   current="$variant"
   app="e2e_$variant"
@@ -98,12 +140,17 @@ for variant in "${variants[@]}"; do
   case "$variant" in
     plain) generate "$app" ;;
     phx) generate "$app" --with phx.new --with-args="--no-ecto" ;;
+    bootstrap) bootstrap "$app" ;;
   esac
 
-  cd "$work/$app"
+  case "$variant" in
+    bootstrap) cd "$work/$app/$app" ;;
+    *) cd "$work/$app" ;;
+  esac
 
   step "Checking the configuration lxr.install generated"
-  mix run --no-start "$assertions" "$variant"
+  # The bootstrap variant creates a plain project, so it gets plain's checks.
+  mix run --no-start "$assertions" "${variant/bootstrap/plain}"
 
   step "Running mix precommit"
   mix precommit

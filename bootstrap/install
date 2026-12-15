@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Installs LXR: adds its mise tasks to your global mise task discovery.
+#
+#   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash
+#   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --ref v0.1.0
+#
+# Options:
+#   --ref <ref>    Branch, tag or commit to load the tasks from (default: main)
+#   --path <dir>   Use a local LXR checkout instead of GitHub (for LXR development)
+#
+# It edits `task_config.includes` in your global mise config
+# ($MISE_GLOBAL_CONFIG_FILE, default ~/.config/mise/config.toml):
+#
+#   [task_config]
+#   includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=main"]
+#
+# Setting `includes` replaces mise's default task directories, so when the key
+# is new, the global tasks directory is listed first to keep your own tasks.
+# Running it again replaces LXR's entry and leaves everything else alone.
+
+set -euo pipefail
+
+repo="https://github.com/kioopi/lxr.git"
+ref="main"
+path=""
+
+usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ref) ref="${2:?--ref needs a value}"; shift 2 ;;
+    --ref=*) ref="${1#--ref=}"; shift ;;
+    --path) path="${2:?--path needs a value}"; shift 2 ;;
+    --path=*) path="${1#--path=}"; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *) echo "error: unknown argument '$1'" >&2; usage; exit 2 ;;
+  esac
+done
+
+command -v mise >/dev/null || { echo "error: mise is not installed (https://mise.jdx.dev)" >&2; exit 1; }
+
+config="${MISE_GLOBAL_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml}"
+
+if [ -n "$path" ]; then
+  entry="$(cd "$path" && pwd)/mise-tasks"
+  [ -d "$entry" ] || { echo "error: $entry does not exist; is $path an LXR checkout?" >&2; exit 1; }
+else
+  entry="git::$repo//mise-tasks?ref=$ref"
+fi
+
+mkdir -p "$(dirname "$config")"
+touch "$config"
+
+set_includes() { mise config set --file "$config" task_config.includes "$1" "${@:2}" >/dev/null; }
+
+if current="$(mise config get --file "$config" task_config.includes 2>/dev/null)"; then
+  # Drop earlier LXR entries (another ref, or a local checkout).
+  grep -o '"[^"]*"' <<<"$current" | tr -d '"' | while IFS= read -r existing; do
+    if [ "$existing" != "$entry" ] && [[ "$existing" == *lxr* && "$existing" == *mise-tasks* ]]; then
+      set_includes "$existing" --remove
+    fi
+  done
+else
+  set_includes "~/.config/mise/tasks" --append
+fi
+set_includes "$entry" --append
+
+echo "LXR tasks included from: $entry"
+echo "Config: $config"
+
+if mise config get --file "$config" tasks.lxr >/dev/null 2>&1; then
+  cat >&2 <<MSG
+
+warning: $config defines an inline [tasks.lxr]. It may shadow LXR's 'lxr'
+         task; remove it (and any old new-elixir-* task files it calls).
+MSG
+fi
+
+echo
+echo "Try: mise run lxr --help"

@@ -6,7 +6,7 @@ baseline: project scaffolding, quality tooling, agent rules and skills.
 The idea: there's one place that records what a project should contain and how
 it is set up, and tasks that apply that to new *and* existing projects.
 
-> **Status: early (roadmap Phase 0).** The pieces below marked *planned* don't
+> **Status: early (roadmap Phase 1).** The pieces below marked *planned* don't
 > exist yet. See [`docs/roadmap.md`](docs/roadmap.md) for the plan and the
 > decisions behind it.
 
@@ -14,8 +14,8 @@ it is set up, and tasks that apply that to new *and* existing projects.
 
 LXR has two halves:
 
-1. **mise tasks, run before a project exists** (*planned, Phase 1*).
-   Installing LXR means adding this repo as a
+1. **mise tasks, run before a project exists.** Installing LXR means adding
+   this repo as a
    [mise remote task include](https://mise.jdx.dev/tasks/task-discovery.html#remote-git-includes).
    After that, `mise run lxr my_app` creates an outer directory and generates
    the project in it with `mix igniter.new`, adding LXR as a dependency. Tool
@@ -27,6 +27,67 @@ LXR has two halves:
      the current baseline.
    - Usage rules and skills, synced into the project by
      `mix usage_rules.sync` (*planned, Phase 3*).
+
+## Install
+
+Requires [mise](https://mise.jdx.dev).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash
+# pinned to a tag or commit:
+curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --ref <ref>
+```
+
+This adds one entry to `task_config.includes` in your global mise config
+(`~/.config/mise/config.toml`):
+
+```toml
+[task_config]
+includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=main"]
+```
+
+`~/.config/mise/tasks` is listed first because setting `includes` replaces
+mise's default task directories. Running the script again only replaces LXR's
+entry. mise caches the clone, so to get new versions, run
+`mise run lxr:update` (or `mise run lxr:update --ref <ref>`).
+
+For LXR development, `bootstrap/install --path <checkout>` includes a local
+checkout instead.
+
+## Creating a project
+
+```sh
+mise run lxr my_app
+mise run lxr my_app --elixir 1.20 --erlang 29
+mise run lxr my_web --phx --extra tidewave,live_debugger
+mise run lxr my_web --phx-args=--no-ecto      # phx.new args need the '=' form
+mise run lxr:versions                         # what "latest" resolves to now
+```
+
+`mise run lxr my_app` creates:
+
+```
+my_app/              outer directory, not a repository (jj workspaces, notes)
+├── mise.toml        env only (PROJECT_NAME)
+└── my_app/          the project, generated with `mix igniter.new`
+    └── mise.toml    the exact Elixir and Erlang versions
+```
+
+- **Versions:** `--elixir` and `--erlang` take a version or a prefix (`1.20`,
+  `29`). `latest` means the newest stable release. Elixir is always resolved
+  to a build for the chosen Erlang major (`-otp-29`).
+- **Packages:** LXR is installed through Igniter (which runs
+  `mix lxr.install`), plus any `--extra` packages.
+- **VCS:** the project gets a jj repository (`--vcs jj`, the default), a git
+  repository (`--vcs git`) or none (`--vcs none`). There's one first commit
+  with the finished project in it.
+- **More options:** `--dir` sets where the outer directory goes (default: the
+  current directory). `--lxr` sets where LXR is installed from, e.g.
+  `--lxr github:kioopi/lxr@<ref>` or `--lxr path:<checkout>`.
+- **Archives:** missing `igniter_new` and `phx_new` archives are installed
+  for the chosen Elixir version.
+
+Run `mise run lxr --help` for all flags.
 
 ## What exists today
 
@@ -62,6 +123,9 @@ mix precommit   # the full gate; run it before calling a change done
 mise run e2e    # end-to-end check against a freshly generated project
 ```
 
+`mise run test:shell` runs the [bats](https://github.com/bats-core/bats-core)
+tests for the shell scripts in `mise-tasks/` and `bootstrap/`.
+
 `mix precommit` covers compile warnings, formatting, 100% test coverage
 ([six](https://hex.pm/packages/six)), `credo --strict`, 100% doc and spec
 coverage ([doctor](https://hex.pm/packages/doctor)), ex_doc warnings and
@@ -72,16 +136,23 @@ dialyzer.
 `mix precommit`. By default it works in a temp dir and removes it on success;
 a failed run keeps the project for inspection.
 
-It generates two variants, `plain` and `phx` (Phoenix without Ecto), and
-checks each project's generated config (`test/e2e/assert_project.exs`) before
-running its gate. It needs the `igniter_new` and `phx_new` mix archives.
+It generates three variants:
+- `plain`: `mix igniter.new` without a framework
+- `phx`: Phoenix without Ecto
+- `bootstrap`: the full `mise run lxr` from this checkout, which also checks
+  the outer/project layout, the version pins and the first commit
 
-- `--variant plain|phx|all`: which projects to generate (default `all`)
+Before running each project's gate, it checks the project's generated config
+(`test/e2e/assert_project.exs`). It needs the `igniter_new` and `phx_new` mix
+archives.
+
+- `--variant plain|phx|bootstrap|all`: which projects to generate (default `all`)
 - `--dir <dir>`: generate into `<dir>/e2e_<variant>` instead
 - `--keep`: keep the projects even when the run passes
 
 CI (GitHub Actions, `.github/workflows/ci.yml`) only calls mise tasks, so
-every CI step runs the same locally: `mise run ci:check` runs the gate, and
+every CI step runs the same locally: `mise run ci:check` runs the gate and
+the shell tests, and
 `mise run e2e` runs the end-to-end check. `mise run ci:setup` installs the
 mix archives; it's meant for fresh CI runners.
 
@@ -96,14 +167,16 @@ lxr/
 │   ├── lxr/credo/             # credo checks for LXR projects
 │   └── mix/tasks/             # Igniter tasks (mix lxr.*)
 ├── test/
-├── docs/roadmap.md
-├── mise.toml                  # tool versions (Elixir, Erlang)
-├── .mise/tasks/               # tasks for developing LXR itself (e2e, ci:*)
+│   ├── shell/                 # bats tests for mise-tasks/ and bootstrap/
+│   └── e2e/                   # checks run inside e2e-generated projects
+├── mise-tasks/lxr/            # published mise tasks: lxr, lxr:versions, lxr:update
+├── bootstrap/install          # adds the mise include
+├── docs/                      # roadmap, vision
+├── mise.toml                  # tool versions (Elixir, Erlang, bats)
+├── .mise/tasks/               # tasks for developing LXR (e2e, ci:*, test:shell)
 ├── .github/workflows/ci.yml   # calls the ci:* and e2e tasks
-├── mise-tasks/                # planned: published mise tasks (lxr, lxr:ash, …)
 ├── usage-rules.md             # planned: rules synced into projects
-├── usage-rules/skills/        # planned: vendored and own agent skills
-└── bootstrap/install          # planned: adds the mise include
+└── usage-rules/skills/        # planned: vendored and own agent skills
 ```
 
 `mise-tasks/` holds what users load through the mise include; `.mise/tasks/`

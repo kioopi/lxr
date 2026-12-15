@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Update LXR's tasks to a ref (default: main) and refresh the cached copy"
+#USAGE flag "--ref <ref>" help="Branch, tag or commit to load LXR's tasks from" default="main"
+
+# mise caches the clone behind a git include and never re-fetches it on its
+# own, so a branch like main only moves after the cache is cleared. This
+# re-points the include (via bootstrap/install from the same checkout) and
+# clears that cache, so the next `mise run lxr…` loads the new version.
+
+set -euo pipefail
+
+ref="${usage_ref:-main}"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+"$here/../../bootstrap/install" --ref "$ref"
+
+cache="$(mise cache path)/remote-git-tasks-cache"
+if [ -d "$cache" ]; then
+  rm -rf "$cache"
+  echo "Cleared the cached LXR tasks ($cache)."
+fi

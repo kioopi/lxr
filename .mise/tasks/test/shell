@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Run the bats tests for the shell scripts (mise-tasks/, bootstrap/)"
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+bats test/shell

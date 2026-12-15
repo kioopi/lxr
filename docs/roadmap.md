@@ -111,20 +111,45 @@ exists.
 - [x] `docs/vision.md`: the original idea dump.
 
 ### Phase 1: Bootstrap
-- [ ] Move `new-elixir-dir`, `new-elixir-project` and the `lxr` task from
-      `~/.config/mise` into `mise-tasks/`. Fix these bugs on the way:
-  - mix runs on the global Elixir. Use `mise trust && mise install`, then
-    `mise exec -C <dir> -- mix igniter.new …`.
-  - `>> mise.toml` duplicates the config on re-runs.
-  - Write the tool versions into the **project's** `mise.toml` (inside the
-    repo), not the outer one (decision 10).
-  - `ls-remote | tail -1` can pick release candidates, and the Elixir
-    `-otp-XX` suffix isn't checked against the Erlang version.
-  - Split `--phx true|<args>` into `--phx` and `--phx-args`.
-  - Both scripts have the shebang line twice.
-- [ ] `bootstrap/install`: adds the include without duplicating it and prints a
-      hint.
-- [ ] `lxr:update` task that bumps the pinned ref.
+- [x] `mise run lxr <name>` (`mise-tasks/lxr/_default`) replaces
+      `new-elixir-dir`, `new-elixir-project` and the inline `[tasks.lxr]`.
+      The old tasks' bugs are fixed:
+  - mix ran on the global Elixir. Now every mix call runs through
+    `mise exec erlang@X elixir@Y`, after `mise install`.
+  - `>> mise.toml` duplicated the config on re-runs. Now the outer
+    `mise.toml` is only written if missing, and the task refuses to overwrite
+    an existing project.
+  - Versions now go into the **project's** `mise.toml`, and the outer one only
+    sets env (decision 10).
+  - `ls-remote | tail -1` could pick release candidates and didn't check the
+    OTP suffix. Now `lxr:versions` resolves prefixes on whole components,
+    skips RCs unless asked for, and builds Elixir for the Erlang major.
+  - `--phx true|<args>` is split into `--phx` and `--phx-args`. mise needs the
+    `=` form for values that start with `--`: `--phx-args=--no-ecto`.
+  - `--extra` (packages for Igniter), `--vcs jj|git|none` (one first commit;
+    igniter.new runs with `--no-git`), `--dir`, `--lxr` (install source, e.g.
+    `path:` for development).
+  - Missing `igniter_new` and `phx_new` archives are installed for the chosen
+    Elixir version.
+- [x] `mise run lxr:versions`: shows what a version spec resolves to (bats
+      tested with fixture version lists).
+- [x] `bootstrap/install [--ref <ref>] [--path <checkout>]`: edits
+      `task_config.includes` with `mise config set --append/--remove`.
+  - Keeps `~/.config/mise/tasks` when it creates the key, replaces only
+    LXR's own entry, and is safe to re-run.
+  - Warns about an inline `[tasks.lxr]` in the config.
+  - Bats tests run against a temporary `MISE_GLOBAL_CONFIG_FILE`.
+- [x] `mise run lxr:update [--ref <ref>]`: re-runs the install for a ref and
+      clears mise's cached clone of the git include.
+- [x] e2e `bootstrap` variant: runs `mise run lxr` from the checkout (jj
+      locally, git on CI) and checks the layout, the version pins and the
+      first commit.
+- [ ] Verify the git include and `lxr:update` against GitHub (needs this
+      pushed).
+- [ ] Switch your own machine over: run `bootstrap/install`, then remove the
+      inline `[tasks.lxr]` and `~/.config/mise/tasks/new-elixir-*`.
+- [ ] Release tags (`v0.1.0`, …) so `--ref` and `--lxr …@<ref>` have
+      something stable to pin. Until then the default is `main`.
 - [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
   - writes the `usage_rules:` config (the usage_rules installer writes nothing)
   - extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers

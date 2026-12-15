@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+#MISE description="Create a new Elixir project, set up with LXR"
+#USAGE arg "<name>" help="App name in snake_case; also the name of the outer and the project directory"
+#USAGE flag "--elixir <version>" help="Elixir version or prefix, e.g. 1.20 (see lxr:versions)" default="latest"
+#USAGE flag "--erlang <version>" help="Erlang version or prefix, e.g. 29" default="latest"
+#USAGE flag "--phx" help="Generate a Phoenix project"
+#USAGE flag "--phx-args <args>" help="Arguments for phx.new, given with '=': --phx-args=--no-ecto or --phx-args='--no-ecto --no-mailer' (implies --phx)"
+#USAGE flag "--extra <packages>" help="More packages for Igniter to install, comma-separated, e.g. 'tidewave,live_debugger'"
+#USAGE flag "--vcs <vcs>" help="Version control to initialise the project with" default="jj" {
+#USAGE   choices "jj" "git" "none"
+#USAGE }
+#USAGE flag "--dir <dir>" help="Where to create the outer directory (default: the current directory)"
+#USAGE flag "--lxr <source>" env="LXR_SOURCE" help="Where Igniter installs LXR from, e.g. github:kioopi/lxr@v0.1.0 or path:/src/lxr" default="github:kioopi/lxr"
+
+# Creates the usual layout:
+#
+#   <dir>/<name>/            outer directory, not a repository (jj workspaces,
+#   ├── mise.toml            notes); its mise.toml only sets env
+#   └── <name>/              the project repository
+#       └── mise.toml        pins the exact Elixir and Erlang versions
+#
+# and generates the project with `mix igniter.new`, installing LXR (which
+# runs `mix lxr.install`) plus any --extra packages.
+
+set -euo pipefail
+
+name="${usage_name:?}"
+phx="${usage_phx:-false}"
+phx_args="${usage_phx_args:-}"
+extra="${usage_extra:-}"
+vcs="${usage_vcs:-jj}"
+lxr_source="${usage_lxr:-github:kioopi/lxr}"
+parent="${usage_dir:-${MISE_ORIGINAL_CWD:-$PWD}}"
+
+say() { printf '\n==> %s\n' "$*"; }
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+[[ "$name" =~ ^[a-z][a-z0-9_]*$ ]] ||
+  fail "'$name' is not a valid app name (use snake_case: lowercase letters, digits, underscores)"
+
+[ -n "$phx_args" ] && phx=true
+
+mkdir -p "$parent"
+outer="$(cd "$parent" && pwd)/$name"
+project="$outer/$name"
+[ -e "$project" ] && fail "$project already exists"
+
+say "Resolving versions"
+versions="$(usage_elixir="${usage_elixir:-latest}" usage_erlang="${usage_erlang:-latest}" \
+  "$(dirname "${BASH_SOURCE[0]}")/versions")"
+elixir="$(sed -n 's/^elixir=//p' <<<"$versions")"
+erlang="$(sed -n 's/^erlang=//p' <<<"$versions")"
+echo "elixir $elixir, erlang $erlang"
+
+say "Installing the tools (if needed)"
+mise install "erlang@$erlang" "elixir@$elixir"
+
+# Runs a command with exactly these tool versions, whatever is configured
+# around the target directory.
+with_tools() { mise exec "erlang@$erlang" "elixir@$elixir" -- "$@"; }
+
+# igniter.new and phx.new are mix archives, installed per Elixir version.
+ensure_archive() {
+  local task="$1" archive="$2"
+  if ! with_tools mix help "$task" >/dev/null 2>&1; then
+    say "Installing the $archive archive for Elixir $elixir"
+    with_tools mix archive.install hex "$archive" --force
+  fi
+}
+
+ensure_archive igniter.new igniter_new
+[ "$phx" = true ] && ensure_archive phx.new phx_new
+
+mkdir -p "$outer"
+if [ ! -e "$outer/mise.toml" ]; then
+  cat >"$outer/mise.toml" <<TOML
+# Outer directory for $name: things that are not part of the repository
+# (jj workspaces, notes). Tool versions are pinned in $name/mise.toml.
+[env]
+PROJECT_NAME = "$name"
+TOML
+fi
+
+# --no-git: lxr initialises the repository itself (see --vcs), so the first
+# commit holds the finished project, mise.toml included.
+igniter_args=(--install "lxr@$lxr_source${extra:+,$extra}" --yes --yes-to-deps --no-git)
+if [ "$phx" = true ]; then
+  igniter_args+=(--with phx.new)
+  [ -n "$phx_args" ] && igniter_args+=(--with-args "$phx_args")
+fi
+
+say "Generating $name"
+(cd "$outer" && with_tools mix igniter.new "$name" "${igniter_args[@]}")
+
+cat >"$project/mise.toml" <<TOML
+# Tool versions for $name, used locally and in CI.
+[tools]
+elixir = "$elixir"
+erlang = "$erlang"
+TOML
+
+message="Generate $name with lxr"
+case "$vcs" in
+  jj)
+    say "Initialising a jj repository"
+    (cd "$project" && jj git init --colocate --quiet && jj commit --quiet -m "$message")
+    ;;
+  git)
+    say "Initialising a git repository"
+    (cd "$project" && git init --quiet && git add -A && git commit --quiet -m "$message")
+    ;;
+  none) ;;
+  *) fail "unknown --vcs '$vcs' (expected jj, git or none)" ;;
+esac
+
+say "Done: $project"
+echo "  cd $project && mix precommit"

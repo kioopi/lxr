@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="CI: fetch dependencies and run the precommit gate"
+#MISE description="CI: fetch dependencies, run the precommit gate and the shell tests"
 
 set -euo pipefail
 
@@ -7,3 +7,4 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 
 mix deps.get
 mix precommit
+mise run test:shell
