@@ -156,9 +156,11 @@ exists.
 - [x] e2e `bootstrap` variant: runs `mise run lxr` from the checkout (jj
       locally, git on CI) and checks the layout, the version pins and the
       first commit.
-- [ ] Verify both modes and `lxr:update` against GitHub (needs this pushed).
-      The git include with experimental on is already verified: tasks load,
-      exec bits survive, update clears the cache.
+- [x] Verified against GitHub (2026-12-15, isolated config, cache and clone):
+      `curl | bash` in both modes, tasks load (exec bits survive), and
+      `lxr:update` works in both modes. With no mode and no terminal, the
+      script stops and writes nothing. The interactive prompt is only tested
+      through bats (`LXR_TTY`), not on a real terminal yet.
 - [ ] Switch your own machine over: run `bootstrap/install`, then remove the
       inline `[tasks.lxr]` and `~/.config/mise/tasks/new-elixir-*`.
 - [ ] Release tags (`v0.1.0`, …) so `--ref` and `--lxr …@<ref>` have
