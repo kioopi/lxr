@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#MISE description="Generate a throwaway project that uses this LXR checkout and run its precommit gate"
+#USAGE flag "--dir <dir>" help="Parent directory for the generated project (default: a new temp dir)"
+#USAGE flag "--keep" help="Keep the generated project even when the run succeeds"
+
+# End-to-end check for LXR: does a real project, set up through Igniter with
+# the current working copy of LXR, pass its own `mix precommit`?
+#
+# The project is generated with `mix igniter.new --install lxr@path:<repo>`,
+# so it exercises exactly what users get, but from local source.
+
+set -euo pipefail
+
+lxr_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+app="e2e_app"
+
+# On success, only what this script created is removed: the temp dir it made,
+# or just the project inside a user-supplied --dir (never the --dir itself).
+if [ -n "${usage_dir:-}" ]; then
+  mkdir -p "$usage_dir"
+  work="$(cd "$usage_dir" && pwd)"
+  cleanup_target="$work/$app"
+else
+  work="$(mktemp -d "${TMPDIR:-/tmp}/lxr-e2e.XXXXXX")"
+  cleanup_target="$work"
+fi
+
+project="$work/$app"
+
+if [ -e "$project" ]; then
+  echo "error: $project already exists; remove it or pass a different --dir" >&2
+  exit 1
+fi
+
+on_exit() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo
+    echo "e2e FAILED (exit $status). Project kept for inspection: $project" >&2
+  elif [ "${usage_keep:-false}" = "true" ]; then
+    echo
+    echo "e2e passed. Project kept at: $project"
+  else
+    rm -rf "$cleanup_target"
+    echo
+    echo "e2e passed."
+  fi
+}
+trap on_exit EXIT
+
+step() { printf '\n==> %s\n' "$*"; }
+
+step "Generating $app in $work (LXR from $lxr_root)"
+cd "$work"
+mix igniter.new "$app" --install "lxr@path:$lxr_root" --yes --yes-to-deps
+
+cd "$project"
+
+step "Checking that lxr.install set up the precommit alias"
+mix help precommit >/dev/null
+
+step "Running mix precommit"
+mix precommit

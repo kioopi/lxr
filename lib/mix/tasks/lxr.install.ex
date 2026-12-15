@@ -9,13 +9,13 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
   @doc "One-line summary shown by `mix help`."
   @spec short_doc() :: String.t()
   def short_doc do
-    "A short description of your task"
+    "Sets up a project with LXR's baseline tooling"
   end
 
   @doc "An example invocation of the task."
   @spec example() :: String.t()
   def example do
-    "mix lxr.install --example arg"
+    "mix igniter.install lxr@github:kioopi/lxr"
   end
 
   @doc "Full task documentation, used as the task's moduledoc."
@@ -24,17 +24,21 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
     """
     #{short_doc()}
 
-    Longer explanation of your task
+    Igniter runs this task when LXR is installed into a project. It is safe
+    to run again on an existing project: steps that are already there are
+    left as they are.
+
+    Currently it adds the baseline `precommit` alias (see `Lxr.Precommit`):
+
+      * `compile --warnings-as-errors`
+      * `format --check-formatted`
+      * `test`
 
     ## Example
 
     ```sh
     #{example()}
     ```
-
-    ## Options
-
-    * `--example-option` or `-e` - Docs for your option
     """
   end
 end
@@ -50,40 +54,20 @@ if Code.ensure_loaded?(Igniter) do
     @impl Igniter.Mix.Task
     def info(_argv, _composing_task) do
       %Igniter.Mix.Task.Info{
-        # Groups allow for overlapping arguments for tasks by the same author
-        # See the generators guide for more.
         group: :lxr,
-        # *other* dependencies to add
-        # i.e `{:foo, "~> 2.0"}`
-        adds_deps: [],
-        # *other* dependencies to add and call their associated installers, if they exist
-        # i.e `{:foo, "~> 2.0"}`
-        installs: [],
-        # An example invocation
         example: __MODULE__.Docs.example(),
-        # A list of environments that this should be installed in.
-        only: nil,
-        # a list of positional arguments, i.e `[:file]`
-        positional: [],
-        # Other tasks your task composes using `Igniter.compose_task`, passing in the CLI argv
-        # This ensures your option schema includes options from nested tasks
-        composes: [],
-        # `OptionParser` schema
-        schema: [],
-        # Default values for the options in the `schema`
-        defaults: [],
-        # CLI aliases
-        aliases: [],
-        # A list of options in the schema that are required
-        required: []
+        # Added to consumer projects as a dev/test-only, non-runtime dependency.
+        only: [:dev, :test],
+        dep_opts: [runtime: false]
       }
     end
 
     @impl Igniter.Mix.Task
     def igniter(igniter) do
-      # Do your work here and return an updated igniter
       igniter
-      |> Igniter.add_warning("mix lxr.install is not yet implemented")
+      |> Lxr.Precommit.add_step("compile --warnings-as-errors")
+      |> Lxr.Precommit.add_step("format --check-formatted")
+      |> Lxr.Precommit.add_step("test")
     end
   end
 else

@@ -27,8 +27,10 @@ LXR has two halves:
 - The parent directory (`../`) is the "outer" directory. It holds a
   `mise.toml` with the tool versions and is **not** part of the repo. Never
   put project files there.
-- The planned layout is in `README.md` (Structure) and roadmap Phase 0. Some
-  of those directories don't exist yet.
+- `.mise/tasks/` holds tasks for developing LXR (e.g. `e2e`).
+  `mise-tasks/` (planned) holds the tasks published to users through the
+  mise include. Don't mix the two.
+- The full planned layout is in `README.md` (Layout).
 
 ## Commands
 
@@ -37,6 +39,7 @@ mix deps.get
 mix test
 mix format
 mix precommit
+mise run e2e
 ```
 
 Run them from this directory. mise picks up the Elixir and Erlang versions
@@ -46,6 +49,12 @@ from `../mise.toml`.
 reports.** It checks compile warnings, formatting, 100% test coverage (six),
 credo, doc and spec coverage (doctor), ex_doc warnings and dialyzer. `mix ci`
 is the same thing.
+
+**Run `mise run e2e` after changing an Igniter task.** It generates a real
+project with `mix igniter.new --install lxr@path:<this checkout>` and runs that
+project's `mix precommit`. Unit tests with `Igniter.Test` don't catch
+everything a real project hits (dependency resolution, compile in the
+consumer, generated formatting). Use `--keep` to inspect the result.
 
 ## Writing Igniter tasks
 

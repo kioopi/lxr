@@ -72,7 +72,8 @@ exists.
 ## Phases
 
 ### Phase 0: Foundation
-- [ ] Project layout as in the README: `mise-tasks/`, `usage-rules/`,
+- [ ] Project layout as in the README: `mise-tasks/` (published),
+      `.mise/tasks/` (LXR development only, never published), `usage-rules/`,
       `priv/templates/`, `bootstrap/`.
 - [x] Change the igniter dependency to `optional: true, runtime: false`
       (now igniter `~> 0.9`).
@@ -82,9 +83,13 @@ exists.
 - [x] LXR's own quality gate (`mix precommit`): compile, format, six (100%),
       credo, doctor (100% docs and specs), docs, dialyzer.
 - [ ] Credo check that forbids `@moduledoc false` (see Phase 2, doctor).
-- [ ] e2e harness: `mise run lxr:e2e` generates throwaway plain and Phoenix
-      projects into a temp directory and runs the precommit alias on them.
-      This is what catches upstream tools breaking.
+- [x] e2e harness, plain project: `mise run e2e` (`.mise/tasks/e2e`) generates
+      a project with `mix igniter.new --install lxr@path:<checkout>` and runs
+      its `mix precommit`. This is what catches upstream tools breaking.
+- [ ] e2e: Phoenix variant (needs the `phx_new` archive), and asserting on
+      the generated config, not only that precommit passes.
+- [x] Minimal `lxr.install`: baseline precommit steps (compile, format, test).
+      Installed as `only: [:dev, :test], runtime: false`.
 - [ ] CI for LXR itself, runnable locally as mise tasks (see Phase 6).
 - [ ] Turn `prompt.md` into `docs/vision.md`.
 
@@ -101,7 +106,7 @@ exists.
 - [ ] `bootstrap/install`: adds the include without duplicating it and prints a
       hint.
 - [ ] `lxr:update` task that bumps the pinned ref.
-- [ ] Minimal `lxr.install`:
+- [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
   - writes the `usage_rules:` config (the usage_rules installer writes nothing)
   - extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers
     docs, `reach_report/`)
