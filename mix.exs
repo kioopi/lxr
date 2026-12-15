@@ -1,29 +1,74 @@
 defmodule Lxr.MixProject do
   use Mix.Project
 
+  @version "0.1.0"
+
   def project do
     [
       app: :lxr,
-      version: "0.1.0",
+      version: @version,
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
-      deps: deps()
+      deps: deps(),
+      aliases: aliases(),
+      test_coverage: [tool: Six, threshold: 100, minimum_coverage: 100],
+      dialyzer: [plt_add_apps: [:ex_unit, :mix, :igniter, :rewrite, :sourceror, :glob_ex]],
+      name: "LXR",
+      docs: docs()
     ]
   end
 
-  # Run "mix help compile.app" to learn about applications.
   def application do
     [
       extra_applications: [:logger]
     ]
   end
 
-  # Run "mix help deps" to learn about dependencies.
+  def cli do
+    [
+      preferred_envs: [
+        precommit: :test,
+        ci: :test,
+        six: :test,
+        "six.detail": :test,
+        "six.html": :test
+      ]
+    ]
+  end
+
   defp deps do
     [
-      {:igniter, "~> 0.6", only: [:dev, :test]}
-      # {:dep_from_hexpm, "~> 0.3.0"},
-      # {:dep_from_git, git: "https://github.com/elixir-lang/my_dep.git", tag: "0.1.0"}
+      # Optional: projects using LXR get igniter through `mix igniter.install`.
+      {:igniter, "~> 0.9", optional: true, runtime: false},
+      # Quality tooling. Also in :test, because `mix precommit` runs there.
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
+      {:six, "~> 0.4", only: [:dev, :test], runtime: false}
+    ]
+  end
+
+  defp aliases do
+    [
+      precommit: [
+        "compile --warnings-as-errors",
+        "format --check-formatted",
+        "six",
+        "credo --strict",
+        "doctor",
+        "docs --warnings-as-errors",
+        "dialyzer"
+      ],
+      ci: ["precommit"]
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      source_ref: "v#{@version}",
+      extras: ["README.md", "docs/roadmap.md"]
     ]
   end
 end

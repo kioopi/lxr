@@ -1,16 +1,24 @@
 defmodule Mix.Tasks.Lxr.Install.Docs do
-  @moduledoc false
+  @moduledoc """
+  Documentation strings for `mix lxr.install`.
 
+  They live in their own module so that the task's docs are available even
+  when Igniter is not installed and the fallback task is compiled instead.
+  """
+
+  @doc "One-line summary shown by `mix help`."
   @spec short_doc() :: String.t()
   def short_doc do
     "A short description of your task"
   end
 
+  @doc "An example invocation of the task."
   @spec example() :: String.t()
   def example do
     "mix lxr.install --example arg"
   end
 
+  @doc "Full task documentation, used as the task's moduledoc."
   @spec long_doc() :: String.t()
   def long_doc do
     """

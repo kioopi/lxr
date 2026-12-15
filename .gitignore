@@ -22,3 +22,6 @@ erl_crash.dump
 # Ignore package tarball (built via "mix hex.build").
 lxr-*.tar
 
+
+# Six writes its agent-facing coverage report here.
+/.six/

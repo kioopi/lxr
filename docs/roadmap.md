@@ -49,10 +49,11 @@ exists.
    - `lxr.add.<tool>` installs and configures one tool.
    - `lxr.gen.<thing>` generates files, such as `.reach.exs` or the ADR scaffold.
    - `lxr.quality` composes every quality task.
-6. **One module owns the precommit alias.** `Lxr.Precommit.add_step/3` inserts
+6. **One module owns the precommit alias.** `Lxr.Precommit.add_step/2` inserts
    each step in a fixed order, so tools don't fight over the alias.
-   - Phoenix generates `precommit` and vibe_kit generates `ci`. One is the real
-     alias and the other points to it. **Open: which name wins.**
+   - Phoenix generates `precommit` and vibe_kit generates `ci`. **`precommit`
+     is the real alias**; `ci` is `["precommit"]` unless a project already
+     defines its own `ci`.
    - `cli[:preferred_envs]` sets the alias to run in `:test`. Every tool it
      calls must therefore be available in `:test`.
 7. **Rules and skills ship with the dependency.**
@@ -73,11 +74,14 @@ exists.
 ### Phase 0: Foundation
 - [ ] Project layout as in the README: `mise-tasks/`, `usage-rules/`,
       `priv/templates/`, `bootstrap/`.
-- [ ] Change the igniter dependency to `optional: true, runtime: false`.
-- [ ] `Lxr.Precommit` helper with step ordering, plus tests.
-- [ ] Decide `precommit` vs `ci` (see decision 6).
-- [ ] LXR's own quality gate: format, credo, dialyzer, docs, doctor, six.
-      LXR should meet its own standards.
+- [x] Change the igniter dependency to `optional: true, runtime: false`
+      (now igniter `~> 0.9`).
+- [x] `Lxr.Precommit` helper with step ordering, plus tests.
+- [x] Decide `precommit` vs `ci`: **`precommit` is the real alias**, and `ci`
+      delegates to it.
+- [x] LXR's own quality gate (`mix precommit`): compile, format, six (100%),
+      credo, doctor (100% docs and specs), docs, dialyzer.
+- [ ] Credo check that forbids `@moduledoc false` (see Phase 2, doctor).
 - [ ] e2e harness: `mise run lxr:e2e` generates throwaway plain and Phoenix
       projects into a temp directory and runs the precommit alias on them.
       This is what catches upstream tools breaking.
@@ -131,9 +135,10 @@ Recommended precommit order:
   - Thresholds for "every public function and module has docs":
     `min_module_doc_coverage: 100`, `min_overall_doc_coverage: 100`,
     `min_overall_moduledoc_coverage: 100`, `raise: true`.
-  - **Open:** does doctor skip `@moduledoc false` modules? If it does, they
-    escape the rule. We may need a custom credo check that forbids
-    `@moduledoc false`.
+  - **Confirmed (doctor 0.23):** doctor counts `@moduledoc false` as having a
+    moduledoc, so those modules escape the rule. Add a custom credo check
+    that forbids `@moduledoc false` (ship it with LXR, enable it from
+    `lxr.add.docs`).
   - **Open:** spec coverage threshold (doctor's default is 0).
 - [ ] **sobelow** (repo moved to `sobelow/sobelow`): `--skip --exit`.
       Non-Phoenix projects get a `.sobelow-conf` with `router: :none`.

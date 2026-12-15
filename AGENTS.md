@@ -36,11 +36,16 @@ LXR has two halves:
 mix deps.get
 mix test
 mix format
+mix precommit
 ```
 
 Run them from this directory. mise picks up the Elixir and Erlang versions
-from `../mise.toml`. There is no precommit/ci alias yet; it comes in roadmap
-Phase 0.
+from `../mise.toml`.
+
+**Run `mix precommit` when you are done with a change and fix everything it
+reports.** It checks compile warnings, formatting, 100% test coverage (six),
+credo, doc and spec coverage (doctor), ex_doc warnings and dialyzer. `mix ci`
+is the same thing.
 
 ## Writing Igniter tasks
 
@@ -77,8 +82,9 @@ These are the standards LXR pushes onto other projects. LXR follows them too.
   - Every module has a `@moduledoc`, internal ones included. Exclude internal
     modules from the published docs in `mix.exs` instead of using
     `@moduledoc false`.
-  - Every public function has a `@doc`.
-  - Exception: the generated `Docs` helper modules of mix tasks.
+  - Every public function has a `@doc` and a `@spec`. This includes the
+    `Docs` helper modules of mix tasks.
+  - Doctor does not catch `@moduledoc false`, so don't use it.
 - **ADRs:** record decisions that are hard to reverse in `docs/adr/`.
 - **Architecture checks:** use reach (`.reach.exs`). Don't enable the boundary
   compiler (see the roadmap note).
