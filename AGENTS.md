@@ -45,6 +45,7 @@ LXR has two halves:
 mix deps.get
 mix test
 mix format
+mix quick
 mix precommit
 mise run test:shell
 mise run e2e
@@ -53,10 +54,15 @@ mise run e2e
 Run them from this directory; mise picks up the tool versions from
 `mise.toml`.
 
+**Run `mix quick` often while working** (compile, format with fixes, credo,
+tests affected by your changes).
+
 **Run `mix precommit` when you are done with a change and fix everything it
-reports.** It checks compile warnings, formatting, 100% test coverage (six),
-credo, doc and spec coverage (doctor), ex_doc warnings and dialyzer. `mix ci`
-is the same thing.
+reports.** It runs `mix check` (ex_check, tools in `.check.exs`, in parallel):
+compile warnings, formatting, 100% test coverage (six), credo, doc and spec
+coverage (doctor), ex_doc warnings, dialyzer, `hex.audit` and unused deps.
+`mix precommit --retry` reruns only what failed; `--format agent` prints
+compact output for agents. `mix ci` is the same as `mix precommit`.
 
 **Run `mise run e2e` after changing an Igniter task.** It generates a real
 project with `mix igniter.new --install lxr@path:<this checkout>` and runs that
@@ -92,9 +98,10 @@ consumer, generated formatting). Use `--keep` to inspect the result.
   already has the setup must change nothing, or only fill in what's missing.
   Use `on_exists: :skip`, `if_exists:` and similar options. Never blindly
   overwrite user config.
-- Never edit the precommit alias directly. Go through the shared
-  `Lxr.Precommit` helper, which owns step ordering (see the roadmap).
-- Tools the precommit alias calls run in `:test`. Add them as
+- Never edit the gate aliases directly. Go through `Lxr.Check`: `setup/1`
+  for the aliases, `add_tool/2` for tools in `.check.exs`. Prefer ex_check's
+  curated tools (they run once the package is installed); order with `deps:`.
+- ex_check runs `ex_unit` in `:test` and other tools in `:dev`. Add tools as
   `only: [:dev, :test], runtime: false`.
 - Every task has tests using `Igniter.Test` (`test_project/1`,
   `assert_creates/3`, `assert_has_patch/3`, `assert_unchanged/1`). Include a

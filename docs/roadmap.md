@@ -49,13 +49,29 @@ exists.
    - `lxr.add.<tool>` installs and configures one tool.
    - `lxr.gen.<thing>` generates files, such as `.reach.exs` or the ADR scaffold.
    - `lxr.quality` composes every quality task.
-6. **One module owns the precommit alias.** `Lxr.Precommit.add_step/2` inserts
-   each step in a fixed order, so tools don't fight over the alias.
-   - Phoenix generates `precommit` and vibe_kit generates `ci`. **`precommit`
-     is the real alias**; `ci` is `["precommit"]` unless a project already
-     defines its own `ci`.
-   - `cli[:preferred_envs]` sets the alias to run in `:test`. Every tool it
-     calls must therefore be available in `:test`.
+6. **The gates run on [ex_check](https://hex.pm/packages/ex_check), and one
+   module owns them.** `Lxr.Check` sets up the aliases and adds tools to
+   `.check.exs`; tasks never edit the aliases directly. (Before 2026-12-15
+   `Lxr.Precommit` kept a fixed order of steps in the alias; tool `deps:` in
+   `.check.exs` replace that ordering.)
+   - `precommit: ["check --except ex_unit_stale"]` is the real alias; `ci` is
+     `["precommit"]` unless a project already defines its own `ci`.
+   - Phoenix generates a `precommit` alias. `Lxr.Check` replaces it when all
+     its steps are covered by ex_check's curated tools (compile, deps.unlock,
+     format, test) and otherwise keeps it with a notice.
+   - ex_check runs `ex_unit` in `:test` and every other tool in `:dev`, so
+     `preferred_envs` for the aliases does nothing. Tools are added as
+     `only: [:dev, :test], runtime: false`.
+   - Curated tools (dialyzer, doctor, ex_doc, sobelow, mix_audit,
+     usage_rules, hex_audit, unused_deps, …) run as soon as their package is
+     installed; `lxr.add.*` tasks mostly add the dependency and config.
+     Tools ex_check doesn't know (six, crap, ex_dna, reach, argus) are added
+     with `Lxr.Check.add_tool/2`.
+   - Spike results (lxr itself, warm): the full gate takes about 10 s with
+     ex_check vs 7–9 s sequentially (dialyzer sets the floor, each tool is
+     its own `mix` process); the fast gate takes 3–4 s. The gain is the fast
+     gate, `--retry`, `--fix` and `--format agent`, not speed on small
+     projects. `hex_audit` needs the network.
 7. **Rules and skills ship with the dependency.**
    - `usage-rules.md`, `usage-rules/*.md` and `usage-rules/skills/<name>/SKILL.md`
      are synced into projects by `mix usage_rules.sync` with
@@ -73,6 +89,32 @@ exists.
 11. **CI is a thin wrapper around mise tasks.** The workflow calls `ci:*` and
     `e2e` tasks, which run the same locally. LXR is hosted on GitHub
     (`kioopi/lxr`) and uses GitHub Actions.
+12. **Agent rules come from LXR through usage_rules.** (decided 2026-12-15)
+    - Projects use `AGENTS.md` as the usage_rules file, and `CLAUDE.md`
+      contains `@AGENTS.md`.
+    - LXR's standards live in its own `usage-rules.md` (main rules, inlined:
+      short, always relevant) and sub-rules (`lxr:jj`, `lxr:phoenix`, …) that
+      the task installing a tool adds. There's no separately generated
+      preamble.
+    - Big, advanced or occasional topics (TDD, ADRs, dependency updates) are
+      skills, loaded on demand.
+    - `package_skills: [:lxr]` copies *all* of LXR's skills (usage_rules can't
+      select a subset), so LXR ships a curated core only: tdd, adr,
+      elixir-deps-update, jujutsu. Other skills live elsewhere (a separate
+      package, or personal installs).
+    - Explicit dependency lists, not `:all`.
+    - `Lxr.UsageRules` edits the config the way `Lxr.Precommit` edits the
+      alias: it adds missing entries, never removes or overwrites, and running
+      it again changes nothing.
+    - `usage_rules.sync --check` is part of precommit, so rule updates in
+      LXR (or any dependency) reach projects. Generated files (`AGENTS.md`,
+      `.claude/skills/`) are committed.
+13. **Two gates: `mix quick` for development, `mix precommit` for done.**
+    `quick` is `check --fix --only compiler --only formatter --only credo
+    --only ex_unit_stale`: compiles, formats (fixing), credo, and only the
+    tests affected by changes (`mix test --stale`, the `ex_unit_stale` tool,
+    which `precommit` excludes). A tool with `enabled: false` never runs, not
+    even with `--only`, hence `--except`.
 
 ---
 
@@ -84,7 +126,8 @@ exists.
       `bootstrap/` are created by the phase that first puts content in them.
 - [x] Change the igniter dependency to `optional: true, runtime: false`
       (now igniter `~> 0.9`).
-- [x] `Lxr.Precommit` helper with step ordering, plus tests.
+- [x] `Lxr.Precommit` helper with step ordering, plus tests (replaced by
+      `Lxr.Check` in Phase 1).
 - [x] Decide `precommit` vs `ci`: **`precommit` is the real alias**, and `ci`
       delegates to it.
 - [x] LXR's own quality gate (`mix precommit`): compile, format, six (100%),
@@ -99,8 +142,8 @@ exists.
 - [x] e2e: Phoenix variant (`--variant phx`, no Ecto, needs the `phx_new`
       archive). Both variants run by default.
 - [x] e2e asserts on the generated config (`test/e2e/assert_project.exs`):
-      the aliases, `preferred_envs`, the lxr dependency options, and the step
-      order against `Lxr.Precommit.order/0`.
+      the aliases, the lxr dependency options, and the step order (since
+      replaced: now the ex_check aliases and `.check.exs`).
 - [x] Minimal `lxr.install`: baseline precommit steps (compile, format, test).
       Installed as `only: [:dev, :test], runtime: false`.
 - [x] CI for LXR itself: `.github/workflows/ci.yml` (actionlint-clean) runs
@@ -167,25 +210,45 @@ exists.
 - [ ] Release tags (`v0.1.0`, …) so `--ref` and `--lxr …@<ref>` have
       something stable to pin. Until then the default is `main`.
 - [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
-  - writes the `usage_rules:` config (the usage_rules installer writes nothing)
+  - sets up usage_rules (see decision 12): writes the `usage_rules:` config
+    through `Lxr.UsageRules` (the usage_rules installer writes nothing), adds
+    `{:usage_rules, only: [:dev, :test], runtime: false}`, writes `CLAUDE.md`
+    containing `@AGENTS.md`, and runs `mix usage_rules.sync` via
+    `Igniter.add_task` (usage_rules is only fetched after `lxr.install` has
+    run)
+  - `usage_rules.sync --check` runs in precommit automatically (a curated
+    ex_check tool once usage_rules is installed)
   - extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers
     docs, `reach_report/`)
-  - adds a CLAUDE.md/AGENTS.md preamble covering jj and the precommit alias
+  - ~~adds a CLAUDE.md/AGENTS.md preamble~~: replaced by LXR's own
+    `usage-rules.md` (decision 12)
+- [x] Gates on ex_check (decisions 6 and 13): `Lxr.Check` replaces
+      `Lxr.Precommit`; `lxr.install` adds ex_check, `.check.exs`, and the
+      `precommit`, `quick` and `ci` aliases. LXR's own gate runs on it too.
+      Found by e2e: Igniter runs `deps.get` after an installer only before
+      queued tasks, so `lxr.install` queues it; and ex_check's gettext tool
+      fails on fresh Phoenix projects (POT files out of date), so
+      `lxr.install` queues `gettext.extract` when gettext is a dependency.
 
 ### Phase 2: Quality core (`lxr.quality`)
-Recommended precommit order:
-`compile --warnings-as-errors`, `format --check-formatted`,
-`test --cover --export-coverage default`, `six --import-cover cover`, `crap`,
-`credo --strict`, `doctor`, `docs --warnings-as-errors`, `sobelow --skip --exit`,
-`dialyzer`, `ex_dna`, `reach.check --arch --smells`.
+Tools in `.check.exs` (curated ones in parentheses only need their package
+or a tweaked command):
+`{:ex_unit, "mix test --cover --export-coverage default"}`,
+`{:six, "mix six --import-cover cover --minimum-coverage 100", deps: [:ex_unit]}`,
+`{:crap, "mix crap", deps: [:ex_unit]}`, `{:credo, "mix credo --strict"}`,
+(doctor), `{:ex_doc, "mix docs --warnings-as-errors"}`, (sobelow), (dialyzer),
+`{:ex_dna, …}`, `{:reach, "mix reach.check --arch --smells"}`.
+LXR's own `.check.exs` is the reference.
 
 - [ ] **vibe_kit**: compose its installer (credo, dialyzer, ex_dna, reach,
       ex_slop). Copy its `dialyzer: [plt_add_apps: [:ex_unit]]` setting.
 - [ ] **six**: 100% coverage, via the fork for now
       (`six@github:kioopi/six@six.install`).
   - Open a PR to upstream typicalpixel/six.
-  - Six does not enforce `minimum_coverage` under `--export-coverage`. Use
-    `--import-cover` afterwards, as in the order above.
+  - Six does not enforce `minimum_coverage` under `--export-coverage`, and
+    `--import-cover` ignores `test_coverage` in mix.exs, so the minimum is
+    passed as `--minimum-coverage 100`. Fix in the fork: read `test_coverage`
+    in import mode too.
 - [ ] **ex_crap**: `mix crap`. Needs `cover/default.coverdata`. It has no
       config file, only CLI flags (`--max-score`).
 - [ ] **ex_doc**: generalise `docs/0` from ssg.
@@ -245,16 +308,19 @@ Recommended precommit order:
   - ADRs for decisions that are hard to reverse
   - up-to-date dependencies
   - jj as the VCS
-- [ ] Sub-rules: `lxr:phoenix`, `lxr:ash`, `lxr:jj`.
-- [ ] Vendored skills in `usage-rules/skills/`:
+- [ ] Sub-rules: `lxr:phoenix`, `lxr:ash`, `lxr:jj`, `lxr:daisyui`. Each is
+      added to a project's config by the task that installs the matching tool.
+- [ ] Vendored skills in `usage-rules/skills/` (curated core only, see
+      decision 12):
   - [ ] jujutsu (danverbraganza/jujutsu-skill, MIT).
   - [ ] Zornek's tdd, adr and elixir-deps-update (zorn/dotfiles, MIT, partly
         derived from mattpocock/skills). They need adapting:
     - remove the hard-coded `~/.claude/skills/...` script path in
       elixir-deps-update
     - adapt the git branch, `gh` PR and worktrunk assumptions to jj
-  - [ ] Review the rest of his skills: diff-review, grill, handoff, retro,
-        to-spec and others.
+  - [ ] Review the rest of his skills (diff-review, grill, handoff, retro,
+        to-spec, …) for a separate skill package or personal installs, not
+        LXR itself.
 - [ ] `lxr.gen.adr`: `docs/adr/` with a template, plus the ex_doc extras glob.
 - [ ] Optional: a `lxr:skills` mise task for personal global skills, wrapping
       `npx skills add --copy` with `DISABLE_TELEMETRY=1`.

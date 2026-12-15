@@ -101,9 +101,14 @@ Run `mise run lxr --help` for all flags.
 
 ## What exists today
 
-- **`mix lxr.install`** sets up the baseline `precommit` alias
-  (`compile --warnings-as-errors`, `format --check-formatted`, `test`), adds
-  `ci` as an alias for it, and makes both run in the `:test` environment.
+- **`mix lxr.install`** sets up two quality gates on
+  [ex_check](https://hex.pm/packages/ex_check), which runs the tools in
+  parallel:
+  - `mix precommit`: the full gate, run before calling a change done
+  - `mix quick`: the fast gate (compile, format with fixes, credo, tests
+    affected by changes), run often while working
+  - `mix ci`: the same as `mix precommit`
+
   Igniter runs it automatically when LXR is installed:
 
   ```sh
@@ -117,10 +122,10 @@ Run `mise run lxr --help` for all flags.
   excluded from the published docs instead. Doctor doesn't catch this, which
   is why the check exists.
 
-- **`Lxr.Precommit.add_step/2`**: the helper every LXR task uses to add a
-  check to `precommit`. It keeps steps in a fixed order, so each tool lands in
-  the same place whichever task adds it first. It never adds a step twice and
-  never overwrites steps you changed by hand.
+- **`Lxr.Check`**: the helper every LXR task uses for the gates. `setup/1`
+  adds ex_check and the aliases; `add_tool/2` adds a tool to `.check.exs`.
+  It never adds a tool twice and never overwrites tools or a `precommit`
+  alias you changed by hand.
 
 ## Development
 
@@ -129,6 +134,7 @@ Tool versions are pinned in `mise.toml`.
 ```sh
 mix deps.get
 mix test
+mix quick       # the fast gate; run it often while working
 mix precommit   # the full gate; run it before calling a change done
 mise run e2e    # end-to-end check against a freshly generated project
 ```
@@ -136,10 +142,12 @@ mise run e2e    # end-to-end check against a freshly generated project
 `mise run test:shell` runs the [bats](https://github.com/bats-core/bats-core)
 tests for the shell scripts in `mise-tasks/` and `bootstrap/`.
 
-`mix precommit` covers compile warnings, formatting, 100% test coverage
+`mix precommit` runs `mix check` (tools in `.check.exs`, in parallel):
+compile warnings, formatting, 100% test coverage
 ([six](https://hex.pm/packages/six)), `credo --strict`, 100% doc and spec
-coverage ([doctor](https://hex.pm/packages/doctor)), ex_doc warnings and
-dialyzer.
+coverage ([doctor](https://hex.pm/packages/doctor)), ex_doc warnings,
+dialyzer, `hex.audit` (needs the network) and unused dependencies.
+`mix precommit --retry` reruns only what failed.
 
 `mise run e2e` generates a throwaway project with
 `mix igniter.new --install lxr@path:<this checkout>` and runs that project's
@@ -173,7 +181,7 @@ Agents working in this repo: see `AGENTS.md` in the repository root.
 ```
 lxr/
 ├── lib/
-│   ├── lxr/precommit.ex       # precommit alias helper
+│   ├── lxr/check.ex           # quality gate helper (ex_check)
 │   ├── lxr/credo/             # credo checks for LXR projects
 │   └── mix/tasks/             # Igniter tasks (mix lxr.*)
 ├── test/
