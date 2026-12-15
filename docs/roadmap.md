@@ -66,6 +66,13 @@ exists.
    not contain it. See Phase 7.
 9. **Architecture checks use reach, not boundary.** See the boundary note
    below.
+10. **Tool versions live in the repo.** Each project (LXR included) pins
+    Elixir and Erlang in its own `mise.toml`, the one source for CI and local
+    work. The outer directory's `mise.toml` only holds what's outside the
+    repo (env, outer-dir tasks).
+11. **CI is a thin wrapper around mise tasks.** The workflow calls `ci:*` and
+    `e2e` tasks, which run the same locally. LXR is hosted on GitHub
+    (`kioopi/lxr`) and uses GitHub Actions.
 
 ---
 
@@ -96,7 +103,11 @@ exists.
       order against `Lxr.Precommit.order/0`.
 - [x] Minimal `lxr.install`: baseline precommit steps (compile, format, test).
       Installed as `only: [:dev, :test], runtime: false`.
-- [ ] CI for LXR itself, runnable locally as mise tasks (see Phase 6).
+- [x] CI for LXR itself: `.github/workflows/ci.yml` (actionlint-clean) runs
+      `mise run ci:setup`, `ci:check` (deps.get and the gate) and
+      `e2e --variant plain|phx`. Tool versions come from `mise.toml`.
+      **Not yet run on GitHub:** the repo has no remote. Verify on the first
+      push (Erlang install time, caches).
 - [x] `docs/vision.md`: the original idea dump.
 
 ### Phase 1: Bootstrap
@@ -105,6 +116,8 @@ exists.
   - mix runs on the global Elixir. Use `mise trust && mise install`, then
     `mise exec -C <dir> -- mix igniter.new …`.
   - `>> mise.toml` duplicates the config on re-runs.
+  - Write the tool versions into the **project's** `mise.toml` (inside the
+    repo), not the outer one (decision 10).
   - `ls-remote | tail -1` can pick release candidates, and the Elixir
     `-otp-XX` suffix isn't checked against the Erlang version.
   - Split `--phx true|<args>` into `--phx` and `--phx-args`.

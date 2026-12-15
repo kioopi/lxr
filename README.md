@@ -17,9 +17,9 @@ LXR has two halves:
 1. **mise tasks, run before a project exists** (*planned, Phase 1*).
    Installing LXR means adding this repo as a
    [mise remote task include](https://mise.jdx.dev/tasks/task-discovery.html#remote-git-includes).
-   After that, `mise run lxr my_app` creates an outer directory with a
-   `mise.toml` and generates the project in it with `mix igniter.new`, adding
-   LXR as a dependency.
+   After that, `mise run lxr my_app` creates an outer directory and generates
+   the project in it with `mix igniter.new`, adding LXR as a dependency. Tool
+   versions are pinned in a `mise.toml` inside the project.
 2. **An Elixir package used inside the project** as a `:dev`/`:test`,
    `runtime: false` dependency. It brings:
    - Igniter tasks (`mix lxr.*`) that install and configure tools. They are
@@ -41,6 +41,11 @@ LXR has two halves:
   mix igniter.new my_app --install lxr@github:kioopi/lxr
   ```
 
+- **`Lxr.Credo.NoModuledocFalse`**: a credo check that forbids
+  `@moduledoc false`. Every module gets a moduledoc, and internal modules are
+  excluded from the published docs instead. Doctor doesn't catch this, which
+  is why the check exists.
+
 - **`Lxr.Precommit.add_step/2`**: the helper every LXR task uses to add a
   check to `precommit`. It keeps steps in a fixed order, so each tool lands in
   the same place whichever task adds it first. It never adds a step twice and
@@ -48,7 +53,7 @@ LXR has two halves:
 
 ## Development
 
-Tool versions come from the `mise.toml` in the parent directory.
+Tool versions are pinned in `mise.toml`.
 
 ```sh
 mix deps.get
@@ -67,8 +72,18 @@ dialyzer.
 `mix precommit`. By default it works in a temp dir and removes it on success;
 a failed run keeps the project for inspection.
 
-- `--dir <dir>`: generate into `<dir>/e2e_app` instead
-- `--keep`: keep the project even when the run passes
+It generates two variants, `plain` and `phx` (Phoenix without Ecto), and
+checks each project's generated config (`test/e2e/assert_project.exs`) before
+running its gate. It needs the `igniter_new` and `phx_new` mix archives.
+
+- `--variant plain|phx|all`: which projects to generate (default `all`)
+- `--dir <dir>`: generate into `<dir>/e2e_<variant>` instead
+- `--keep`: keep the projects even when the run passes
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) only calls mise tasks, so
+every CI step runs the same locally: `mise run ci:check` runs the gate, and
+`mise run e2e` runs the end-to-end check. `mise run ci:setup` installs the
+mix archives; it's meant for fresh CI runners.
 
 Agents working in this repo: see `AGENTS.md` in the repository root.
 
@@ -78,10 +93,13 @@ Agents working in this repo: see `AGENTS.md` in the repository root.
 lxr/
 ├── lib/
 │   ├── lxr/precommit.ex       # precommit alias helper
+│   ├── lxr/credo/             # credo checks for LXR projects
 │   └── mix/tasks/             # Igniter tasks (mix lxr.*)
 ├── test/
 ├── docs/roadmap.md
-├── .mise/tasks/               # tasks for developing LXR itself (e2e)
+├── mise.toml                  # tool versions (Elixir, Erlang)
+├── .mise/tasks/               # tasks for developing LXR itself (e2e, ci:*)
+├── .github/workflows/ci.yml   # calls the ci:* and e2e tasks
 ├── mise-tasks/                # planned: published mise tasks (lxr, lxr:ash, …)
 ├── usage-rules.md             # planned: rules synced into projects
 ├── usage-rules/skills/        # planned: vendored and own agent skills

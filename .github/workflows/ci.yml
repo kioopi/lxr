@@ -1,0 +1,52 @@
+# CI for LXR itself. A thin wrapper: every step is a mise task that runs the
+# same way locally (`mise run ci:check`, `mise run e2e`). Tool versions come
+# from mise.toml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: precommit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs Erlang and Elixir from mise.toml and caches the installs
+      # (including MIX_HOME, where archives and dialyzer's core PLTs live).
+      - uses: jdx/mise-action@v5
+
+      - name: Cache deps and _build
+        uses: actions/cache@v6
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mise.toml', 'mix.lock') }}
+          restore-keys: ${{ runner.os }}-mix-
+
+      - run: mise run ci:setup
+      - run: mise run ci:check
+
+  e2e:
+    name: e2e (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [plain, phx]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run ci:setup
+      - run: mise run e2e --variant ${{ matrix.variant }}

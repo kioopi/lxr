@@ -31,6 +31,20 @@ case "${usage_variant:-all}" in
     ;;
 esac
 
+# Fail early, with a hint, if a mix archive the variants need is missing.
+require_task() {
+  if ! mix help "$1" >/dev/null 2>&1; then
+    echo "error: 'mix $1' is not available; install it with: mix archive.install hex $2" >&2
+    echo "       (on CI, 'mise run ci:setup' does this)" >&2
+    exit 1
+  fi
+}
+
+require_task igniter.new igniter_new
+for variant in "${variants[@]}"; do
+  if [ "$variant" = phx ]; then require_task phx.new phx_new; fi
+done
+
 # On success, only what this script created is removed: the temp dir it made,
 # or just the generated projects inside a user-supplied --dir (never the --dir
 # itself).

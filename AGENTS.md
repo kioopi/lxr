@@ -10,8 +10,9 @@ LXR has two halves:
 
 1. **mise tasks** in `mise-tasks/` run *before* a project exists. Users load
    them with a mise remote git include and run `mise run lxr <name> …`.
-   - They create an outer directory containing `mise.toml`, then run
-     `mix igniter.new` inside it, adding LXR as a dependency.
+   - They create an outer directory, then run `mix igniter.new` inside it,
+     adding LXR as a dependency. The project's tool versions go in a
+     `mise.toml` inside the project repo.
    - mise task names use `:` (`lxr:ash`). Task files must be executable and
      use `#USAGE` / `#MISE` headers.
 2. **The Elixir package** runs *inside* a project as a `:dev`/`:test`
@@ -24,10 +25,14 @@ LXR has two halves:
 ## Directory layout
 
 - The jj/git repository is this directory.
-- The parent directory (`../`) is the "outer" directory. It holds a
-  `mise.toml` with the tool versions and is **not** part of the repo. Never
-  put project files there.
-- `.mise/tasks/` holds tasks for developing LXR (e.g. `e2e`).
+- The parent directory (`../`) is the "outer" directory. It is **not** part
+  of the repo and holds things that don't belong in it (jj workspaces, notes,
+  its own `mise.toml` for env). Never put project files there.
+- Tool versions (Elixir, Erlang) are pinned in `mise.toml` in this directory.
+  CI and local work both use it.
+- `.mise/tasks/` holds tasks for developing LXR (`e2e`, `ci:setup`,
+  `ci:check`). `.github/workflows/ci.yml` only calls those tasks; change the
+  tasks, not the workflow.
   `mise-tasks/` (planned) holds the tasks published to users through the
   mise include. Don't mix the two.
 - The full planned layout is in `README.md` (Layout).
@@ -42,8 +47,8 @@ mix precommit
 mise run e2e
 ```
 
-Run them from this directory. mise picks up the Elixir and Erlang versions
-from `../mise.toml`.
+Run them from this directory; mise picks up the tool versions from
+`mise.toml`.
 
 **Run `mix precommit` when you are done with a change and fix everything it
 reports.** It checks compile warnings, formatting, 100% test coverage (six),

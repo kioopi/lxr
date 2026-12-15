@@ -1,0 +1,4 @@
+# Tool versions for LXR development and CI (the single source of truth).
+[tools]
+elixir = "1.20.4-otp-29"
+erlang = "29.1.2"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="CI: install Hex, rebar and the mix archives the e2e run needs"
+
+# Installs global mix archives (igniter_new, phx_new) into the active Elixir
+# installation. Meant for fresh CI runners; locally, install them yourself.
+
+set -euo pipefail
+
+mix local.hex --force --if-missing
+mix local.rebar --force --if-missing
+mix archive.install hex igniter_new --force
+mix archive.install hex phx_new --force
