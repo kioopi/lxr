@@ -12,7 +12,9 @@ defmodule Lxr.MixProject do
       deps: deps(),
       aliases: aliases(),
       test_coverage: [tool: Six, threshold: 100, minimum_coverage: 100],
-      dialyzer: [plt_add_apps: [:ex_unit, :mix, :igniter, :rewrite, :sourceror, :glob_ex]],
+      # test/e2e holds scripts run inside generated projects, not tests.
+      test_ignore_filters: [~r{^test/e2e/}],
+      dialyzer: [plt_add_apps: [:ex_unit, :mix, :credo, :igniter, :rewrite, :sourceror, :glob_ex]],
       name: "LXR",
       docs: docs()
     ]
@@ -40,8 +42,9 @@ defmodule Lxr.MixProject do
     [
       # Optional: projects using LXR get igniter through `mix igniter.install`.
       {:igniter, "~> 0.9", optional: true, runtime: false},
+      # Optional so that Lxr.Credo.* checks compile in projects that use credo.
+      {:credo, "~> 1.7", optional: true, runtime: false},
       # Quality tooling. Also in :test, because `mix precommit` runs there.
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
@@ -68,7 +71,7 @@ defmodule Lxr.MixProject do
     [
       main: "readme",
       source_ref: "v#{@version}",
-      extras: ["README.md", "docs/roadmap.md"]
+      extras: ["README.md", "docs/roadmap.md", "docs/vision.md"]
     ]
   end
 end

@@ -11,7 +11,7 @@ projects. It works on both sides of a project's life:
 Every LXR task must be safe to run again. Running a task on an existing project
 should bring that project up to the current baseline, not only set up new ones.
 
-The original idea dump lives in `prompt.md`.
+The original idea dump lives in [`vision.md`](vision.md).
 
 ---
 
@@ -72,9 +72,9 @@ exists.
 ## Phases
 
 ### Phase 0: Foundation
-- [ ] Project layout as in the README: `mise-tasks/` (published),
-      `.mise/tasks/` (LXR development only, never published), `usage-rules/`,
-      `priv/templates/`, `bootstrap/`.
+- [x] Project layout: `.mise/tasks/` (LXR development only, never
+      published) exists. `mise-tasks/`, `usage-rules/`, `priv/templates/` and
+      `bootstrap/` are created by the phase that first puts content in them.
 - [x] Change the igniter dependency to `optional: true, runtime: false`
       (now igniter `~> 0.9`).
 - [x] `Lxr.Precommit` helper with step ordering, plus tests.
@@ -82,16 +82,22 @@ exists.
       delegates to it.
 - [x] LXR's own quality gate (`mix precommit`): compile, format, six (100%),
       credo, doctor (100% docs and specs), docs, dialyzer.
-- [ ] Credo check that forbids `@moduledoc false` (see Phase 2, doctor).
+- [x] Credo check that forbids `@moduledoc false`:
+      `Lxr.Credo.NoModuledocFalse` (id `LXR001`), enabled in LXR's own
+      `.credo.exs`. credo is now an optional dependency of LXR, so the check
+      compiles in consumer projects that have credo.
 - [x] e2e harness, plain project: `mise run e2e` (`.mise/tasks/e2e`) generates
       a project with `mix igniter.new --install lxr@path:<checkout>` and runs
       its `mix precommit`. This is what catches upstream tools breaking.
-- [ ] e2e: Phoenix variant (needs the `phx_new` archive), and asserting on
-      the generated config, not only that precommit passes.
+- [x] e2e: Phoenix variant (`--variant phx`, no Ecto, needs the `phx_new`
+      archive). Both variants run by default.
+- [x] e2e asserts on the generated config (`test/e2e/assert_project.exs`):
+      the aliases, `preferred_envs`, the lxr dependency options, and the step
+      order against `Lxr.Precommit.order/0`.
 - [x] Minimal `lxr.install`: baseline precommit steps (compile, format, test).
       Installed as `only: [:dev, :test], runtime: false`.
 - [ ] CI for LXR itself, runnable locally as mise tasks (see Phase 6).
-- [ ] Turn `prompt.md` into `docs/vision.md`.
+- [x] `docs/vision.md`: the original idea dump.
 
 ### Phase 1: Bootstrap
 - [ ] Move `new-elixir-dir`, `new-elixir-project` and the `lxr` task from
@@ -141,9 +147,11 @@ Recommended precommit order:
     `min_module_doc_coverage: 100`, `min_overall_doc_coverage: 100`,
     `min_overall_moduledoc_coverage: 100`, `raise: true`.
   - **Confirmed (doctor 0.23):** doctor counts `@moduledoc false` as having a
-    moduledoc, so those modules escape the rule. Add a custom credo check
-    that forbids `@moduledoc false` (ship it with LXR, enable it from
-    `lxr.add.docs`).
+    moduledoc, so those modules escape the rule. LXR ships the credo check
+    `Lxr.Credo.NoModuledocFalse` for this; `lxr.add.docs` enables it.
+  - Phoenix generates `lib/<app>/application.ex` with `@moduledoc false`.
+    `lxr.add.docs` must replace that with a real moduledoc, or the check
+    fails on a fresh Phoenix project.
   - **Open:** spec coverage threshold (doctor's default is 0).
 - [ ] **sobelow** (repo moved to `sobelow/sobelow`): `--skip --exit`.
       Non-Phoenix projects get a `.sobelow-conf` with `router: :none`.

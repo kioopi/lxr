@@ -1,63 +1,96 @@
 #!/usr/bin/env bash
-#MISE description="Generate a throwaway project that uses this LXR checkout and run its precommit gate"
-#USAGE flag "--dir <dir>" help="Parent directory for the generated project (default: a new temp dir)"
-#USAGE flag "--keep" help="Keep the generated project even when the run succeeds"
+#MISE description="Generate throwaway projects that use this LXR checkout and run their precommit gate"
+#USAGE flag "--variant <variant>" help="Which project to generate" default="all" {
+#USAGE   choices "all" "plain" "phx"
+#USAGE }
+#USAGE flag "--dir <dir>" help="Parent directory for the generated projects (default: a new temp dir)"
+#USAGE flag "--keep" help="Keep the generated projects even when the run succeeds"
 
-# End-to-end check for LXR: does a real project, set up through Igniter with
-# the current working copy of LXR, pass its own `mix precommit`?
+# End-to-end check for LXR: do real projects, set up through Igniter with the
+# current working copy of LXR, end up configured as expected and pass their
+# own `mix precommit`?
 #
-# The project is generated with `mix igniter.new --install lxr@path:<repo>`,
-# so it exercises exactly what users get, but from local source.
+# Projects are generated with `mix igniter.new --install lxr@path:<repo>`, so
+# this exercises exactly what users get, but from local source.
+#
+# Variants:
+#   plain  `mix igniter.new` without a framework
+#   phx    Phoenix without Ecto (needs the phx_new archive)
 
 set -euo pipefail
 
 lxr_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-app="e2e_app"
+assertions="$lxr_root/test/e2e/assert_project.exs"
+
+case "${usage_variant:-all}" in
+  all) variants=(plain phx) ;;
+  plain | phx) variants=("$usage_variant") ;;
+  *)
+    echo "error: unknown variant '${usage_variant}' (expected all, plain or phx)" >&2
+    exit 2
+    ;;
+esac
 
 # On success, only what this script created is removed: the temp dir it made,
-# or just the project inside a user-supplied --dir (never the --dir itself).
+# or just the generated projects inside a user-supplied --dir (never the --dir
+# itself).
 if [ -n "${usage_dir:-}" ]; then
   mkdir -p "$usage_dir"
   work="$(cd "$usage_dir" && pwd)"
-  cleanup_target="$work/$app"
+  cleanup_targets=()
+  for variant in "${variants[@]}"; do cleanup_targets+=("$work/e2e_$variant"); done
 else
   work="$(mktemp -d "${TMPDIR:-/tmp}/lxr-e2e.XXXXXX")"
-  cleanup_target="$work"
+  cleanup_targets=("$work")
 fi
 
-project="$work/$app"
+for variant in "${variants[@]}"; do
+  if [ -e "$work/e2e_$variant" ]; then
+    echo "error: $work/e2e_$variant already exists; remove it or pass a different --dir" >&2
+    exit 1
+  fi
+done
 
-if [ -e "$project" ]; then
-  echo "error: $project already exists; remove it or pass a different --dir" >&2
-  exit 1
-fi
+current="(none)"
 
 on_exit() {
   status=$?
+  echo
   if [ "$status" -ne 0 ]; then
-    echo
-    echo "e2e FAILED (exit $status). Project kept for inspection: $project" >&2
+    echo "e2e FAILED in variant '$current' (exit $status). Projects kept for inspection in: $work" >&2
   elif [ "${usage_keep:-false}" = "true" ]; then
-    echo
-    echo "e2e passed. Project kept at: $project"
+    echo "e2e passed (${variants[*]}). Projects kept in: $work"
   else
-    rm -rf "$cleanup_target"
-    echo
-    echo "e2e passed."
+    rm -rf "${cleanup_targets[@]}"
+    echo "e2e passed (${variants[*]})."
   fi
 }
 trap on_exit EXIT
 
-step() { printf '\n==> %s\n' "$*"; }
+step() { printf '\n==> [%s] %s\n' "$current" "$*"; }
 
-step "Generating $app in $work (LXR from $lxr_root)"
-cd "$work"
-mix igniter.new "$app" --install "lxr@path:$lxr_root" --yes --yes-to-deps
+generate() {
+  local app="$1"
+  shift
+  cd "$work"
+  mix igniter.new "$app" --install "lxr@path:$lxr_root" --yes --yes-to-deps "$@"
+}
 
-cd "$project"
+for variant in "${variants[@]}"; do
+  current="$variant"
+  app="e2e_$variant"
 
-step "Checking that lxr.install set up the precommit alias"
-mix help precommit >/dev/null
+  step "Generating $app in $work (LXR from $lxr_root)"
+  case "$variant" in
+    plain) generate "$app" ;;
+    phx) generate "$app" --with phx.new --with-args="--no-ecto" ;;
+  esac
 
-step "Running mix precommit"
-mix precommit
+  cd "$work/$app"
+
+  step "Checking the configuration lxr.install generated"
+  mix run --no-start "$assertions" "$variant"
+
+  step "Running mix precommit"
+  mix precommit
+done

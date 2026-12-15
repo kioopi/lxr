@@ -2,7 +2,7 @@
 
 LXR is a personal toolkit for Elixir projects: project setup, quality tooling,
 agent rules and skills. Read `docs/roadmap.md` for where it is going and which
-decisions are already made. Read `prompt.md` for the original vision.
+decisions are already made. Read `docs/vision.md` for the original vision.
 
 ## How LXR is used
 
@@ -93,7 +93,8 @@ These are the standards LXR pushes onto other projects. LXR follows them too.
     `@moduledoc false`.
   - Every public function has a `@doc` and a `@spec`. This includes the
     `Docs` helper modules of mix tasks.
-  - Doctor does not catch `@moduledoc false`, so don't use it.
+  - Don't use `@moduledoc false`. Doctor doesn't catch it, so the
+    `Lxr.Credo.NoModuledocFalse` credo check does.
 - **ADRs:** record decisions that are hard to reverse in `docs/adr/`.
 - **Architecture checks:** use reach (`.reach.exs`). Don't enable the boundary
   compiler (see the roadmap note).
