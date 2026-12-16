@@ -7,6 +7,9 @@ setup() {
   install="$root/bootstrap/install"
   export MISE_GLOBAL_CONFIG_FILE="$BATS_TEST_TMPDIR/mise/config.toml"
   export LXR_HOME="$BATS_TEST_TMPDIR/lxr-home"
+  # Never the real jj config: bootstrap/install adds the `jj push` alias.
+  export JJ_CONFIG="$BATS_TEST_TMPDIR/jj/config.toml"
+  push_alias='["util", "exec", "--", "mise", "run", "lxr:push", "--"]'
   # No terminal to ask on, unless a test provides answers.
   export LXR_TTY="$BATS_TEST_TMPDIR/no-tty"
   unset MISE_EXPERIMENTAL
@@ -175,4 +178,35 @@ TOML
   [ "$status" -eq 1 ]
   [[ "$output" == *"development checkout"* ]]
   [ "$(cat "$dev/VERSION")" = v1 ]
+}
+
+@test "adds the jj push alias" {
+  run "$install" --path "$root"
+  [ "$status" -eq 0 ]
+  [ "$(jj config get aliases.push)" = "$push_alias" ]
+  [[ "$output" == *"jj push"* ]]
+}
+
+@test "leaves a different jj push alias alone and warns" {
+  mkdir -p "$(dirname "$JJ_CONFIG")"
+  jj config set --user aliases.push '["git", "push"]'
+  run "$install" --path "$root"
+  [ "$status" -eq 0 ]
+  [ "$(jj config get aliases.push)" = '["git", "push"]' ]
+  [[ "$output" == *"aliases.push"* ]]
+}
+
+@test "adding the jj push alias is safe to repeat" {
+  "$install" --path "$root" >/dev/null
+  run "$install" --path "$root"
+  [ "$status" -eq 0 ]
+  [ "$(jj config get aliases.push)" = "$push_alias" ]
+  [[ "$output" != *"warning"* ]]
+}
+
+@test "without jj it skips the alias" {
+  export LXR_JJ="$BATS_TEST_TMPDIR/no-such-jj"
+  run "$install" --path "$root"
+  [ "$status" -eq 0 ]
+  [ ! -e "$JJ_CONFIG" ]
 }

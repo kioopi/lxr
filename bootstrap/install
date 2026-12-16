@@ -155,5 +155,26 @@ warning: $config defines an inline [tasks.lxr]. It may shadow LXR's 'lxr'
 MSG
 fi
 
+# `jj push`: checks commit messages in LXR projects, then runs `jj git push`
+# (mise-tasks/lxr/push). jj has no per-repository config that travels with
+# a clone, so the alias goes in the user's jj config.
+jj="${LXR_JJ:-jj}"
+push_alias='["util", "exec", "--", "mise", "run", "lxr:push", "--"]'
+if command -v "$jj" >/dev/null; then
+  if current_alias="$("$jj" config get aliases.push 2>/dev/null)"; then
+    if [ "$current_alias" != "$push_alias" ]; then
+      cat >&2 <<MSG
+
+warning: your jj config already defines aliases.push ($current_alias), so
+         LXR's 'jj push' (check commit messages, then push) was not added.
+MSG
+    fi
+  else
+    mkdir -p "$(dirname "$("$jj" config path --user)")"
+    "$jj" config set --user aliases.push "$push_alias"
+    echo "Added the jj alias 'jj push': checks commit messages, then runs jj git push."
+  fi
+fi
+
 echo
 echo "Try: mise run lxr --help"
