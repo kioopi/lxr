@@ -1,0 +1,166 @@
+defmodule Mix.Tasks.Lxr.Add.SixTest do
+  use ExUnit.Case, async: true
+  import Igniter.Test
+
+  alias Igniter.Project.Deps
+  alias Igniter.Project.MixProject
+  alias Mix.Tasks.Lxr.Add.Six
+
+  @ex_unit {:ex_unit, "mix test --cover --export-coverage default", retry: "mix test --failed"}
+
+  defp add_six(igniter), do: Igniter.compose_task(igniter, "lxr.add.six", [])
+
+  defp phoenix_project do
+    test_project()
+    |> Deps.add_dep({:phoenix, "~> 1.8"})
+    |> apply_igniter!()
+  end
+
+  defp content(igniter, path) do
+    igniter.rewrite |> Rewrite.source!(path) |> Rewrite.Source.get(:content)
+  end
+
+  defp tools(igniter) do
+    {config, _binding} = Code.eval_string(content(igniter, ".check.exs"))
+    Keyword.fetch!(config, :tools)
+  end
+
+  defp six_tool(n),
+    do: {:six, "mix six --import-cover cover --minimum-coverage #{n}", deps: [:ex_unit]}
+
+  test "it adds six as a dev/test-only dependency" do
+    igniter = add_six(test_project())
+
+    assert Deps.get_dep(igniter, :six) ==
+             {:ok, ~s({:six, "~> 0.4", only: [:dev, :test], runtime: false})}
+  end
+
+  test "it sets a 100% threshold without Phoenix" do
+    igniter = add_six(test_project())
+
+    assert content(igniter, "mix.exs") =~
+             "test_coverage: [tool: Six, threshold: 100, minimum_coverage: 100]"
+
+    assert six_tool(100) in tools(igniter)
+  end
+
+  test "it sets a 30% threshold with Phoenix" do
+    igniter = add_six(phoenix_project())
+
+    assert content(igniter, "mix.exs") =~
+             "test_coverage: [tool: Six, threshold: 30, minimum_coverage: 30]"
+
+    assert six_tool(30) in tools(igniter)
+  end
+
+  test "it adds the ex_unit tool that exports coverage data" do
+    igniter = add_six(test_project())
+
+    assert @ex_unit in tools(igniter)
+  end
+
+  test "it runs six in the test env" do
+    mix_exs = content(add_six(test_project()), "mix.exs")
+
+    assert mix_exs =~ "six: :test"
+    assert mix_exs =~ ~s("six.detail": :test)
+    assert mix_exs =~ ~s("six.html": :test)
+  end
+
+  test "it keeps preferred envs that are already set" do
+    igniter =
+      test_project()
+      |> MixProject.update(:cli, [:preferred_envs, :six], fn _ ->
+        {:ok, {:code, :dev}}
+      end)
+      |> apply_igniter!()
+      |> add_six()
+
+    mix_exs = content(igniter, "mix.exs")
+    assert mix_exs =~ "six: :dev"
+    refute mix_exs =~ "six: :test"
+  end
+
+  test "it ignores coverage output in .gitignore, once" do
+    lines = content(add_six(test_project()), ".gitignore") |> String.split("\n")
+
+    assert Enum.count(lines, &(&1 == "/cover/")) == 1
+    assert Enum.count(lines, &(&1 == "/.six/")) == 1
+  end
+
+  test "it adds the lines to a .gitignore without a trailing newline" do
+    igniter =
+      test_project(files: %{".gitignore" => "/_build/"})
+      |> add_six()
+
+    assert content(igniter, ".gitignore") |> String.split("\n") |> Enum.take(3) ==
+             ["/_build/", "", "# Coverage data (mix test --cover) and six's report."]
+
+    assert content(igniter, ".gitignore") =~ "\n/cover/\n/.six/\n"
+  end
+
+  test "it creates .gitignore when missing" do
+    test_project()
+    |> Igniter.rm(".gitignore")
+    |> apply_igniter!()
+    |> add_six()
+    |> assert_creates(".gitignore")
+  end
+
+  test "it keeps an existing test_coverage" do
+    igniter =
+      test_project()
+      |> MixProject.update(:project, [:test_coverage], fn _ ->
+        {:ok, {:code, "[tool: ExCoveralls]"}}
+      end)
+      |> apply_igniter!()
+      |> add_six()
+
+    mix_exs = content(igniter, "mix.exs")
+    assert mix_exs =~ "test_coverage: [tool: ExCoveralls]"
+    refute mix_exs =~ "tool: Six"
+  end
+
+  test "it keeps an existing ex_unit tool and says how to export coverage" do
+    igniter =
+      test_project(files: %{".check.exs" => ~s([tools: [{:ex_unit, "mix test"}]])})
+      |> add_six()
+
+    assert {:ex_unit, "mix test"} in tools(igniter)
+    assert Enum.any?(igniter.notices, &(&1 =~ "--export-coverage default"))
+  end
+
+  test "it says nothing about an ex_unit tool that exports coverage" do
+    igniter = test_project() |> add_six() |> apply_igniter!() |> add_six()
+
+    refute Enum.any?(igniter.notices, &(&1 =~ "--export-coverage"))
+  end
+
+  test "it changes nothing when run a second time" do
+    test_project()
+    |> add_six()
+    |> apply_igniter!()
+    |> add_six()
+    |> assert_unchanged()
+  end
+
+  test "it changes nothing when run a second time on a Phoenix project" do
+    phoenix_project()
+    |> add_six()
+    |> apply_igniter!()
+    |> add_six()
+    |> assert_unchanged()
+  end
+
+  test "it is installed as a dev/test-only, non-runtime dependency" do
+    info = Six.info([], nil)
+
+    assert info.only == [:dev, :test]
+    assert info.dep_opts == [runtime: false]
+  end
+
+  test "its long docs include the example invocation" do
+    assert Six.Docs.long_doc() =~ Six.Docs.example()
+    assert Six.Docs.long_doc() =~ Six.Docs.short_doc()
+  end
+end
