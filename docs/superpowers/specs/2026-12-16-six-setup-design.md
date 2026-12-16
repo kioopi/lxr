@@ -44,19 +44,22 @@ the projects LXR installs into.
 - Dependency `{:six, "~> 0.4", only: [:dev, :test], runtime: false}`
   (`on_exists: :skip`).
 - `mix.exs` `project/0`: `test_coverage: [tool: Six, threshold: N,
-  minimum_coverage: N]`, only if there is no `test_coverage` key at all. An
-  existing one (other tool, other values) is kept as it is.
+  minimum_coverage: N]`, only if there is no `test_coverage` key at all.
   (Without `tool: Six`, Mix's own default threshold of 90% would fail a
   Phoenix project's tests.)
+- An existing `test_coverage` is kept. If it doesn't name `tool: Six` (another
+  tool or Mix's), no coverage gate is added and a notice explains how
+  (`mix six` needs `tool: Six`).
 - `mix.exs` `cli/0`: `preferred_envs` `six`, `six.detail`, `six.html` → `:test`,
   each only if missing.
-- `.check.exs` through `Lxr.Check.add_tool/2`:
-  - `{:ex_unit, "mix test --cover --export-coverage default", retry: "mix test --failed"}`
-  - `{:six, "mix six --import-cover cover --minimum-coverage N", deps: [:ex_unit]}`
-    (in import mode six ignores `test_coverage`, hence the flag).
-- If `.check.exs` already has an `:ex_unit` tool whose command lacks
-  `--export-coverage`, it is kept and a notice says to add
-  `--cover --export-coverage default` (six reads that data).
+- `.check.exs` through `Lxr.Check.add_tool/2`, one tool:
+  `{:ex_unit, "mix six --minimum-coverage N", retry: "mix six --minimum-coverage N"}`.
+  (Changed after review: a separate `{:six, …, deps: [:ex_unit]}` is skipped,
+  and passes, in ex_check's automatic retry; `mix test --failed` as retry
+  passes a run that failed on coverage alone. LXR's own `.check.exs` changed
+  the same way.)
+- If `.check.exs` already has an `:ex_unit` tool that doesn't run `mix six`,
+  it is kept and a notice shows the tool to use instead.
 - `.gitignore`: lines `/cover/` and `/.six/`, each only if missing; the file
   is created if absent.
 

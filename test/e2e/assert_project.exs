@@ -106,13 +106,8 @@ defmodule Lxr.E2E.AssertProject do
         config[:test_coverage]
       ),
       expect(
-        {:ex_unit, "mix test --cover --export-coverage default", retry: "mix test --failed"} in tools,
-        ".check.exs runs the tests with exported coverage",
-        tools
-      ),
-      expect(
-        {:six, "mix six --import-cover cover --minimum-coverage #{n}", deps: [:ex_unit]} in tools,
-        ".check.exs runs six with a #{n}% minimum",
+        {:ex_unit, "mix six --minimum-coverage #{n}", retry: "mix six --minimum-coverage #{n}"} in tools,
+        ".check.exs runs the tests through six with a #{n}% minimum",
         tools
       )
     ]

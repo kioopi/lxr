@@ -7,10 +7,11 @@
     {:compiler, "mix compile --warnings-as-errors"},
     {:credo, "mix credo --strict"},
     {:ex_doc, "mix docs --warnings-as-errors"},
-    # Tests write coverage data; six enforces 100% from it. In import mode six
-    # ignores `test_coverage` in mix.exs, hence the explicit minimum.
-    {:ex_unit, "mix test --cover --export-coverage default", retry: "mix test --failed"},
-    {:six, "mix six --import-cover cover --minimum-coverage 100", deps: [:ex_unit]},
+    # The tests run through six, which enforces 100% coverage. One tool: a
+    # separate six tool depending on ex_unit would be skipped (and pass) in
+    # ex_check's retry mode, and `mix test --failed` as the retry would pass
+    # a run that failed on coverage alone.
+    {:ex_unit, "mix six --minimum-coverage 100", retry: "mix six --minimum-coverage 100"},
     # Fast gate only (`mix quick`; `mix precommit` excludes it): tests affected
     # by changes since their last run.
     {:ex_unit_stale, "mix test --stale"},

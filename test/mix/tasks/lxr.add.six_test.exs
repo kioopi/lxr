@@ -6,8 +6,6 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
   alias Igniter.Project.MixProject
   alias Mix.Tasks.Lxr.Add.Six
 
-  @ex_unit {:ex_unit, "mix test --cover --export-coverage default", retry: "mix test --failed"}
-
   defp add_six(igniter), do: Igniter.compose_task(igniter, "lxr.add.six", [])
 
   defp phoenix_project do
@@ -25,8 +23,16 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
     Keyword.fetch!(config, :tools)
   end
 
-  defp six_tool(n),
-    do: {:six, "mix six --import-cover cover --minimum-coverage #{n}", deps: [:ex_unit]}
+  # One tool: no dependency for ex_check's retry mode to skip, and the retry
+  # reruns the coverage check, not only the failed tests.
+  defp ex_unit_tool(n),
+    do: {:ex_unit, "mix six --minimum-coverage #{n}", retry: "mix six --minimum-coverage #{n}"}
+
+  defp with_test_coverage(code) do
+    test_project()
+    |> MixProject.update(:project, [:test_coverage], fn _ -> {:ok, {:code, code}} end)
+    |> apply_igniter!()
+  end
 
   test "it adds six as a dev/test-only dependency" do
     igniter = add_six(test_project())
@@ -41,7 +47,7 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
     assert content(igniter, "mix.exs") =~
              "test_coverage: [tool: Six, threshold: 100, minimum_coverage: 100]"
 
-    assert six_tool(100) in tools(igniter)
+    assert ex_unit_tool(100) in tools(igniter)
   end
 
   test "it sets a 30% threshold with Phoenix" do
@@ -50,13 +56,14 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
     assert content(igniter, "mix.exs") =~
              "test_coverage: [tool: Six, threshold: 30, minimum_coverage: 30]"
 
-    assert six_tool(30) in tools(igniter)
+    assert ex_unit_tool(30) in tools(igniter)
   end
 
-  test "it adds the ex_unit tool that exports coverage data" do
-    igniter = add_six(test_project())
+  test "it runs the tests through six, with no separate six tool" do
+    names = add_six(test_project()) |> tools() |> Enum.map(&elem(&1, 0))
 
-    assert @ex_unit in tools(igniter)
+    assert :ex_unit in names
+    refute :six in names
   end
 
   test "it runs six in the test env" do
@@ -107,33 +114,44 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
     |> assert_creates(".gitignore")
   end
 
-  test "it keeps an existing test_coverage" do
-    igniter =
-      test_project()
-      |> MixProject.update(:project, [:test_coverage], fn _ ->
-        {:ok, {:code, "[tool: ExCoveralls]"}}
-      end)
-      |> apply_igniter!()
-      |> add_six()
+  test "it keeps a test_coverage with another tool and adds no coverage gate" do
+    igniter = with_test_coverage("[tool: ExCoveralls]") |> add_six()
 
     mix_exs = content(igniter, "mix.exs")
     assert mix_exs =~ "test_coverage: [tool: ExCoveralls]"
     refute mix_exs =~ "tool: Six"
+    refute Igniter.exists?(igniter, ".check.exs")
+    assert Enum.any?(igniter.notices, &(&1 =~ "tool: Six"))
   end
 
-  test "it keeps an existing ex_unit tool and says how to export coverage" do
+  test "it keeps a test_coverage without a tool and adds no coverage gate" do
+    igniter = with_test_coverage("[summary: [threshold: 80]]") |> add_six()
+
+    assert content(igniter, "mix.exs") =~ "test_coverage: [summary: [threshold: 80]]"
+    refute Igniter.exists?(igniter, ".check.exs")
+    assert Enum.any?(igniter.notices, &(&1 =~ "tool: Six"))
+  end
+
+  test "it adds the coverage gate to a test_coverage that uses six" do
+    igniter = with_test_coverage("[tool: Six, threshold: 90]") |> add_six()
+
+    assert content(igniter, "mix.exs") =~ "test_coverage: [tool: Six, threshold: 90]"
+    assert ex_unit_tool(100) in tools(igniter)
+  end
+
+  test "it keeps an existing ex_unit tool and says how to run it through six" do
     igniter =
       test_project(files: %{".check.exs" => ~s([tools: [{:ex_unit, "mix test"}]])})
       |> add_six()
 
     assert {:ex_unit, "mix test"} in tools(igniter)
-    assert Enum.any?(igniter.notices, &(&1 =~ "--export-coverage default"))
+    assert Enum.any?(igniter.notices, &(&1 =~ "mix six --minimum-coverage 100"))
   end
 
-  test "it says nothing about an ex_unit tool that exports coverage" do
+  test "it says nothing about an ex_unit tool that runs six" do
     igniter = test_project() |> add_six() |> apply_igniter!() |> add_six()
 
-    refute Enum.any?(igniter.notices, &(&1 =~ "--export-coverage"))
+    assert igniter.notices == []
   end
 
   test "it changes nothing when run a second time" do

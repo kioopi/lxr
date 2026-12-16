@@ -139,8 +139,9 @@ exists.
       30% for test coverage (a fresh Phoenix 1.8 project is at 31.6% as six
       counts lines, 35.3% as Mix does; mostly `CoreComponents`). The margin
       is small: a Phoenix release that adds untested generated code can
-      push a fresh project under the floor, and e2e would catch that. The project raises it by hand as generated
-      code gets tested or replaced; later installers (e.g.
+      push a fresh project under the floor, and e2e would catch that. The
+      project raises it by hand as generated code gets tested or replaced;
+      later installers (e.g.
       daisy_ui_components replacing `CoreComponents`) may raise it too.
     - Doc and spec coverage (doctor) follow the same rule.
     - Rejected: one low floor everywhere (drops the guard for plain
@@ -284,24 +285,29 @@ exists.
 ### Phase 2: Quality core (`lxr.quality`)
 Tools in `.check.exs` (curated ones in parentheses only need their package
 or a tweaked command):
-`{:ex_unit, "mix test --cover --export-coverage default"}`,
-`{:six, "mix six --import-cover cover --minimum-coverage 100", deps: [:ex_unit]}`,
-`{:crap, "mix crap", deps: [:ex_unit]}`, `{:credo, "mix credo --strict"}`,
+`{:ex_unit, "mix six --minimum-coverage 100", retry: "mix six --minimum-coverage 100"}`,
+`{:crap, "mix crap", …}`, `{:credo, "mix credo --strict"}`,
 (doctor), `{:ex_doc, "mix docs --warnings-as-errors"}`, (sobelow), (dialyzer),
 `{:ex_dna, …}`, `{:reach, "mix reach.check --arch --smells"}`.
 LXR's own `.check.exs` is the reference.
 
 - [ ] **vibe_kit**: compose its installer (credo, dialyzer, ex_dna, reach,
       ex_slop). Copy its `dialyzer: [plt_add_apps: [:ex_unit]]` setting.
-- [x] **six** (`mix lxr.add.six`, run by `lxr.quality`): coverage threshold (decision 15). Six from Hex; LXR writes
-      the config itself (`test_coverage: [tool: Six, …]`, preferred envs,
-      `.six/` in `.gitignore`), so projects need no git dependency on the fork.
+- [x] **six** (`mix lxr.add.six`, run by `lxr.quality`): coverage threshold
+      (decision 15). Six from Hex; LXR writes the config itself
+      (`test_coverage: [tool: Six, …]`, preferred envs, `.six/` in
+      `.gitignore`), so projects need no git dependency on the fork.
   - The fork's `six.install` can still go upstream as a PR to
     typicalpixel/six; LXR can switch to it once it is released.
-  - Six does not enforce `minimum_coverage` under `--export-coverage`, and
-    `--import-cover` ignores `test_coverage` in mix.exs, so the minimum is
-    passed as `--minimum-coverage 100`. Fix in the fork: read `test_coverage`
-    in import mode too.
+  - The tests run through six as one `:ex_unit` tool. A separate
+    `{:six, "mix six --import-cover cover", deps: [:ex_unit]}` was dropped:
+    ex_check's automatic retry runs only the failed tool, skips six for its
+    unmet dependency and passes. The `retry:` is the same command, since
+    `mix test --failed` passes a run that failed on coverage alone.
+  - ex_crap needs exported coverage data. When it comes back, revisit: six
+    does not enforce `minimum_coverage` under `--export-coverage`, and
+    `--import-cover` ignores `test_coverage` (fix in the fork: read it in
+    import mode too).
 - [ ] **ex_crap** (deferred): `mix crap`. Needs `cover/default.coverdata`.
       It has no config file, only CLI flags (`--max-score`).
   - Blocked: 0.1.1 crashes in consumer projects with `:cover.start/0 is
