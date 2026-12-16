@@ -35,6 +35,10 @@ LXR has two halves:
   tasks; change the tasks, not the workflow.
   `mise-tasks/` holds the tasks published to users through the mise include
   (`lxr`, `lxr:versions`, `lxr:update`). Don't mix the two.
+- `priv/release` is the release script, shared by LXR (`mise run release`,
+  defined in `mise.toml`) and libraries (`mix lxr.gen.release`). It runs
+  inside other projects from `deps/lxr/priv/`, so it must only rely on its
+  own directory (for `cliff.toml`) and the current project.
 - `bootstrap/install` is published too. It must work on its own, piped from
   `curl`, without the rest of the repo.
 - The full planned layout is in `README.md` (Layout).
@@ -70,7 +74,7 @@ project's `mix precommit`. Unit tests with `Igniter.Test` don't catch
 everything a real project hits (dependency resolution, compile in the
 consumer, generated formatting). Use `--keep` to inspect the result.
 
-## Writing shell scripts (mise-tasks/, bootstrap/)
+## Writing shell scripts (mise-tasks/, bootstrap/, priv/release)
 
 - Use bash with `set -euo pipefail`. mise passes flags as `usage_*`
   variables, and scripts that are also run directly must fall back to

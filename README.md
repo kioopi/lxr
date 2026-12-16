@@ -100,7 +100,9 @@ my_app/              outer directory, not a repository (jj workspaces, notes)
   with the finished project in it.
 - **More options:** `--dir` sets where the outer directory goes (default: the
   current directory). `--lxr` sets where LXR is installed from, e.g.
-  `--lxr github:kioopi/lxr@<ref>` or `--lxr path:<checkout>`.
+  `--lxr github:kioopi/lxr@<ref>` or `--lxr path:<checkout>`. By default
+  it's the version of LXR the task itself comes from (its release tag or
+  commit), so the project and your LXR tasks match.
 - **Archives:** missing `igniter_new` and `phx_new` archives are installed
   for the chosen Elixir version.
 
@@ -140,6 +142,13 @@ Run `mise run lxr --help` for all flags.
   (`--since`), so older commits are never checked. The format is explained
   in `usage-rules.md`.
 
+- **`mix lxr.gen.release`** (opt-in, for libraries) adds
+  `mise run release <version> [--dry-run]` to the project's `mise.toml`. It
+  runs LXR's release script (`deps/lxr/priv/release`): bump `@version`,
+  regenerate `CHANGELOG.md` with git-cliff, run the project's
+  `release:check` task and `mix ci`, tag and push. LXR releases itself the
+  same way (see Releasing below).
+
 - **`Lxr.Check`**: the helper every LXR task uses for the gates. `setup/1`
   adds ex_check and the aliases; `add_tool/2` adds a tool to `.check.exs`.
   It never adds a tool twice and never overwrites tools or a `precommit`
@@ -158,7 +167,9 @@ mise run e2e    # end-to-end check against a freshly generated project
 ```
 
 `mise run test:shell` runs the [bats](https://github.com/bats-core/bats-core)
-tests for the shell scripts in `mise-tasks/` and `bootstrap/`.
+tests for the shell scripts in `mise-tasks/`, `bootstrap/` and
+`priv/release` (against a throwaway project; needs jj and git-cliff, pinned
+in `mise.toml`).
 
 `mix precommit` runs `mix check` (tools in `.check.exs`, in parallel):
 compile warnings, formatting, 100% test coverage

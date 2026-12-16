@@ -30,15 +30,18 @@ exists.
    ```
    - `includes` *replaces* the default task directories, so the local directory
      has to stay in the list.
-   - mise caches remote includes, so a branch ref never updates. Pin tags;
-     `lxr:update` bumps the ref.
+   - mise caches remote includes, so a branch ref never updates. Pin tags:
+     `bootstrap/install` and `lxr:update` default to the newest `vX.Y.Z` tag
+     (`git ls-remote`, pre-releases skipped; `main` if there is none).
    - Task names use `:`. `mise-tasks/lxr/_default` becomes `lxr` and
      `mise-tasks/lxr/ash` becomes `lxr:ash`.
    - Task files need the executable bit committed to git.
 3. **New projects get LXR through Igniter:**
    `mix igniter.new foo --install lxr@github:kioopi/lxr@vX.Y.Z`.
-   - The mise task passes the same ref it was loaded from, so the bootstrap and
-     the dependency never drift apart.
+   - The mise task passes the same ref it was loaded from (the tag, or the
+     commit, of the clone or of mise's cached git include), so the bootstrap
+     and the dependency never drift apart. A development checkout installs
+     `main`.
    - Igniter always writes `override: true`.
    - SSH git URLs break Igniter's parser. Use `github:`.
 4. **The dependency shape in consumer projects** is
@@ -225,11 +228,20 @@ exists.
       a `--since` starting point, `mise run lxr` makes a conventional first
       commit and keeps `lxr.install`'s `mise.toml` pins, `lxr:push` behind a
       `jj push` alias, `ci:commits`, the rule in `usage-rules.md`.
-- [ ] Release tags so `--ref` and `--lxr …@<ref>` have something stable to
-      pin. `v0.1.0` is tagged (2026-12-16); the defaults are still `main`.
-      Next: a release task (one shared script in `priv/`, git-cliff with a
-      `ci` group in `cliff.toml`), unifying the release scripts of
-      margaret_hamilton and mdex_block_tags.
+- [x] Release task (design:
+      `docs/superpowers/specs/2026-12-16-release-task-design.md`):
+      `priv/release` and `priv/cliff.toml` (with a `ci` group), shared by LXR
+      (`mise run release`) and libraries, which opt in with
+      `mix lxr.gen.release`. First releases without a tag, a project's own
+      `cliff.toml`, a `release:check` mise task for project checks, Hex
+      steps only for packages. Bats tests against a throwaway project.
+- [x] Tag defaults: `bootstrap/install` and `lxr:update` use the newest
+      release tag; `mise run lxr` installs the ref it was loaded from.
+- [ ] Cut `v0.2.0` with `mise run release 0.2.0`.
+- [ ] Switch margaret_hamilton and mdex_block_tags to `mix lxr.gen.release`
+      (margaret_hamilton's conformance report becomes its `release:check`
+      task), and remove their `scripts/release`, `scripts/test/release` and
+      `cliff.toml`.
 - [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
   - sets up usage_rules (see decision 12): writes the `usage_rules:` config
     through `Lxr.UsageRules` (the usage_rules installer writes nothing), adds
