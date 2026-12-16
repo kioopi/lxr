@@ -136,8 +136,10 @@ exists.
     - Projects without Phoenix get 100% (a fresh `mix igniter.new` project
       is at 100%).
     - Phoenix projects get a floor just under a fresh project's coverage:
-      30% for test coverage (a fresh Phoenix 1.8 project is at 35.3%,
-      mostly `CoreComponents`). The project raises it by hand as generated
+      30% for test coverage (a fresh Phoenix 1.8 project is at 31.6% as six
+      counts lines, 35.3% as Mix does; mostly `CoreComponents`). The margin
+      is small: a Phoenix release that adds untested generated code can
+      push a fresh project under the floor, and e2e would catch that. The project raises it by hand as generated
       code gets tested or replaced; later installers (e.g.
       daisy_ui_components replacing `CoreComponents`) may raise it too.
     - Doc and spec coverage (doctor) follow the same rule.
@@ -267,8 +269,8 @@ exists.
     `deps.get`. Tool tasks add LXR sub-rules with `add_sub_rules/2`.
   - [x] `usage_rules.sync --check` runs in precommit automatically (a curated
     ex_check tool once usage_rules is installed)
-  - [ ] extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers
-    docs, `reach_report/`)
+  - [ ] extends `.gitignore` (mise local files, superpowers docs,
+    `reach_report/`). `/cover/` and `/.six/` come from `lxr.add.six`.
   - ~~adds a CLAUDE.md/AGENTS.md preamble~~: replaced by LXR's own
     `usage-rules.md` (decision 12)
 - [x] Gates on ex_check (decisions 6 and 13): `Lxr.Check` replaces
@@ -291,7 +293,7 @@ LXR's own `.check.exs` is the reference.
 
 - [ ] **vibe_kit**: compose its installer (credo, dialyzer, ex_dna, reach,
       ex_slop). Copy its `dialyzer: [plt_add_apps: [:ex_unit]]` setting.
-- [ ] **six**: coverage threshold (decision 15). Six from Hex; LXR writes
+- [x] **six** (`mix lxr.add.six`, run by `lxr.quality`): coverage threshold (decision 15). Six from Hex; LXR writes
       the config itself (`test_coverage: [tool: Six, …]`, preferred envs,
       `.six/` in `.gitignore`), so projects need no git dependency on the fork.
   - The fork's `six.install` can still go upstream as a PR to

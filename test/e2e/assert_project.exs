@@ -34,8 +34,10 @@ defmodule Lxr.E2E.AssertProject do
         expect_dep(config[:deps], :ex_check),
         expect_tools(),
         expect_committed_pin(),
-        expect_dep(config[:deps], :usage_rules)
+        expect_dep(config[:deps], :usage_rules),
+        expect_dep(config[:deps], :six)
       ] ++
+        expect_six(config, variant) ++
         expect_usage_rules(config[:usage_rules], variant) ++
         if(extra == ["release"], do: expect_release_task(), else: [])
 
@@ -90,6 +92,39 @@ defmodule Lxr.E2E.AssertProject do
     mise = if File.exists?("mise.toml"), do: File.read!("mise.toml"), else: ""
 
     expect(String.contains?(mise, pin), "mise.toml pins #{pin}", mise)
+  end
+
+  # The coverage gate from `mix lxr.add.six`: 100%, or 30% with Phoenix.
+  defp expect_six(config, variant) do
+    n = if variant == "phx", do: 30, else: 100
+    tools = check_tools()
+
+    [
+      expect(
+        config[:test_coverage] == [tool: Six, threshold: n, minimum_coverage: n],
+        "test_coverage uses six with a #{n}% threshold",
+        config[:test_coverage]
+      ),
+      expect(
+        {:ex_unit, "mix test --cover --export-coverage default", retry: "mix test --failed"} in tools,
+        ".check.exs runs the tests with exported coverage",
+        tools
+      ),
+      expect(
+        {:six, "mix six --import-cover cover --minimum-coverage #{n}", deps: [:ex_unit]} in tools,
+        ".check.exs runs six with a #{n}% minimum",
+        tools
+      )
+    ]
+  end
+
+  defp check_tools do
+    if File.exists?(".check.exs") do
+      {config, _binding} = Code.eval_file(".check.exs")
+      Keyword.get(config, :tools, [])
+    else
+      []
+    end
   end
 
   # The usage_rules config and what `mix usage_rules.sync` generated from it.

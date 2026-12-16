@@ -127,6 +127,14 @@ Run `mise run lxr --help` for all flags.
   mix igniter.new my_app --install lxr@github:kioopi/lxr
   ```
 
+- **A test coverage gate with [six](https://hex.pm/packages/six).**
+  `mix lxr.install` runs `mix lxr.quality`, which runs `mix lxr.add.six`:
+  `mix precommit` runs the tests with coverage and fails below the
+  threshold. That is 100%, or 30% in projects that depend on Phoenix (a
+  fresh Phoenix project is barely above that). Raise it in `test_coverage`
+  in `mix.exs` and in `--minimum-coverage` in `.check.exs`. An existing
+  `test_coverage` or `.check.exs` tool is never changed.
+
 - **`Lxr.Credo.NoModuledocFalse`**: a credo check that forbids
   `@moduledoc false`. Every module gets a moduledoc, and internal modules are
   excluded from the published docs instead. Doctor doesn't catch this, which
