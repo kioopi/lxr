@@ -123,11 +123,12 @@ bootstrap() {
   check "outer mise.toml pins no tools" bash -c "! grep -q '^\[tools\]' '$outer/mise.toml'"
   check "project pins elixir $elixir" grep -qx "elixir = \"$elixir\"" "$project/mise.toml"
   check "project pins erlang $erlang" grep -qx "erlang = \"$erlang\"" "$project/mise.toml"
+  check "project pins committed (from lxr.install)" grep -q '^committed = ' "$project/mise.toml"
   case "$vcs" in
     jj) check "project is a jj repo with a first commit" \
-      bash -c "cd '$project' && jj log --no-graph -r '@-' -T description | grep -q 'lxr'" ;;
+      bash -c "[ \"\$(cd '$project' && jj log --no-graph -r '@-' -T 'description.first_line()')\" = 'chore: generate $app with lxr' ]" ;;
     git) check "project is a git repo with a first commit" \
-      bash -c "cd '$project' && git log -1 --format=%s | grep -q 'lxr'" ;;
+      bash -c "[ \"\$(cd '$project' && git log -1 --format=%s)\" = 'chore: generate $app with lxr' ]" ;;
   esac
   check "the first commit leaves no untracked files" bash -c "cd '$project' && [ -z \"\$(git status --porcelain)\" ]"
 }

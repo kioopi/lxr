@@ -96,7 +96,7 @@ if Code.ensure_loaded?(Igniter) do
     # The project directory is the current one; tests assign another, and
     # read no repository unless they do.
     defp git_head(igniter) do
-      if igniter.assigns[:test_mode?] and not Map.has_key?(igniter.assigns, :lxr_project_dir) do
+      if igniter.assigns[:test_mode?] && not Map.has_key?(igniter.assigns, :lxr_project_dir) do
         nil
       else
         Lxr.Commits.head(Map.get(igniter.assigns, :lxr_project_dir, File.cwd!()))

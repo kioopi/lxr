@@ -105,6 +105,20 @@ defmodule Mix.Tasks.Lxr.InstallTest do
       assert content(igniter, ".check.exs") =~ ~s({:commits, "mix lxr.commits --since #{sha}"})
     end
 
+    # Outside tests Igniter sets no :test_mode? at all. Without it Igniter
+    # reads LXR's own files, so only check that the task runs.
+    test "it works without Igniter's test mode" do
+      dir = git_repo()
+
+      igniter =
+        test_project()
+        |> Map.update!(:assigns, &Map.delete(&1, :test_mode?))
+        |> Igniter.assign(:lxr_project_dir, dir)
+        |> Igniter.compose_task("lxr.install", [])
+
+      assert igniter.issues == []
+    end
+
     test "it keeps an existing commit check and its starting point" do
       igniter =
         [files: %{".check.exs" => ~s([tools: [{:commits, "mix lxr.commits --since old"}]]\n)}]

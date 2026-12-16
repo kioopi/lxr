@@ -30,7 +30,8 @@ defmodule Lxr.E2E.AssertProject do
       expect(aliases[:ci] == ["precommit"], "ci alias delegates to precommit", aliases[:ci]),
       expect_dep(config[:deps], :lxr),
       expect_dep(config[:deps], :ex_check),
-      expect_tools()
+      expect_tools(),
+      expect_committed_pin()
     ]
 
     case Enum.reject(failures, &(&1 == :ok)) do
@@ -73,10 +74,17 @@ defmodule Lxr.E2E.AssertProject do
     names = if is_list(tools), do: Enum.map(tools, &elem(&1, 0)), else: []
 
     expect(
-      :compiler in names and :ex_unit_stale in names,
-      ".check.exs configures the compiler and ex_unit_stale tools",
+      :compiler in names and :ex_unit_stale in names and :commits in names,
+      ".check.exs configures the compiler, ex_unit_stale and commits tools",
       tools
     )
+  end
+
+  defp expect_committed_pin do
+    pin = ~s(committed = "#{Lxr.Commits.committed_version()}")
+    mise = if File.exists?("mise.toml"), do: File.read!("mise.toml"), else: ""
+
+    expect(String.contains?(mise, pin), "mise.toml pins #{pin}", mise)
   end
 
   defp expect(true, _description, _actual), do: :ok

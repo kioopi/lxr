@@ -95,14 +95,19 @@ fi
 say "Generating $name"
 (cd "$outer" && with_tools mix igniter.new "$name" "${igniter_args[@]}")
 
-cat >"$project/mise.toml" <<TOML
-# Tool versions for $name, used locally and in CI.
-[tools]
-elixir = "$elixir"
-erlang = "$erlang"
-TOML
+# lxr.install has already created mise.toml (it pins committed); add the
+# Elixir and Erlang pins to it instead of overwriting it.
+toml="$project/mise.toml"
+header="# Tool versions for $name, used locally and in CI."
+[ -e "$toml" ] || printf '[tools]\n' >"$toml"
+if ! grep -qxF "$header" "$toml"; then
+  { printf '%s\n' "$header"; cat "$toml"; } >"$toml.new" && mv "$toml.new" "$toml"
+fi
+mise config set --file "$toml" tools.elixir "$elixir"
+mise config set --file "$toml" tools.erlang "$erlang"
 
-message="Generate $name with lxr"
+# A conventional commit: the project's own `mix precommit` checks it.
+message="chore: generate $name with lxr"
 case "$vcs" in
   jj)
     say "Initialising a jj repository"
