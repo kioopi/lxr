@@ -38,9 +38,9 @@ defmodule Mix.Tasks.Lxr.Gen.Release.Docs do
 
     The release:
 
-      * bumps `@version` in `mix.exs` and regenerates the whole
-        `CHANGELOG.md` from the commit history (LXR's `priv/cliff.toml`, or
-        the project's own `cliff.toml`). A hand-written changelog is
+      * bumps the version in `mix.exs` (`@version` or an inline
+        `version:`) and regenerates the whole `CHANGELOG.md` from the commit
+        history (LXR's `priv/cliff.toml`, or the project's own `cliff.toml`). A hand-written changelog is
         replaced.
       * covers the whole history if the project has no `v*` tag yet. That
         first release may be the version `mix.exs` already has.

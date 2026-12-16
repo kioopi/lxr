@@ -42,7 +42,20 @@ die() {
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
-mix_version() { sed -n 's/^  @version "\(.*\)"$/\1/p' mix.exs; }
+# The version in mix.exs: `@version "x"`, or `version: "x"` written inline in
+# project/0 (as mix new and igniter.new do).
+mix_version() {
+  local version
+  version=$(sed -n 's/^  @version "\(.*\)"$/\1/p' mix.exs)
+  [[ -n $version ]] || version=$(sed -n 's/^ *version: "\([^"]*\)",\{0,1\}$/\1/p' mix.exs | head -n 1)
+  echo "$version"
+}
+
+# Replaces version $1 with $2 in mix.exs, in whichever form mix_version read.
+bump_version() {
+  sed -E -e "s/^(  @version )\"$1\"$/\1\"$2\"/" -e "s/^( *version: )\"$1\"(,?)$/\1\"$2\"\2/" \
+    mix.exs >mix.exs.tmp && mv mix.exs.tmp mix.exs
+}
 
 # The directory of this script, where LXR's cliff.toml lives.
 lxr_priv=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -91,7 +104,7 @@ main() {
 
   local current newest
   current=$(mix_version)
-  [[ -n $current ]] || die "could not read @version from mix.exs"
+  [[ -n $current ]] || die "could not read the version from mix.exs (@version or version:)"
   newest=$(printf '%s\n' "$current" "$version" | sort -V | tail -1)
   if $first; then
     [[ $newest == "$version" ]] || die "$version is older than the current version $current"
@@ -151,8 +164,8 @@ Describe them with 'jj describe -r <change>'."
   step "Creating the release change"
   jj new main -m "chore(release): $tag"
   if [[ $version != "$current" ]]; then
-    sed -E "s/^(  @version )\"$current\"/\1\"$version\"/" mix.exs >mix.exs.tmp && mv mix.exs.tmp mix.exs
-    [[ $(mix_version) == "$version" ]] || die "failed to bump @version in mix.exs"
+    bump_version "$current" "$version"
+    [[ $(mix_version) == "$version" ]] || die "failed to bump the version in mix.exs"
   fi
 
   step "Generating CHANGELOG.md"

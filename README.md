@@ -144,7 +144,7 @@ Run `mise run lxr --help` for all flags.
 
 - **`mix lxr.gen.release`** (opt-in, for libraries) adds
   `mise run release <version> [--dry-run]` to the project's `mise.toml`. It
-  runs LXR's release script (`deps/lxr/priv/release`): bump `@version`,
+  runs LXR's release script (`deps/lxr/priv/release`): bump the version,
   regenerate `CHANGELOG.md` with git-cliff, run the project's
   `release:check` task and `mix ci`, tag and push. LXR releases itself the
   same way (see Releasing below).
@@ -226,7 +226,7 @@ mise run release 0.2.0
 This refuses to run if the version isn't newer than `mix.exs`, its tag
 exists, `main` is behind `origin`, a change to be released has no
 description, or git and jj disagree. Otherwise it creates a
-`chore(release): v0.2.0` change on top of `main`, bumps `@version`,
+`chore(release): v0.2.0` change on top of `main`, bumps the version in `mix.exs`,
 regenerates `CHANGELOG.md`, runs the project's `release:check` mise task (if
 there is one) and `mix ci`, moves `main`, tags it, and pushes both. If a step
 fails, nothing is pushed and it prints the `jj op restore` that undoes it.

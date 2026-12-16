@@ -220,3 +220,27 @@ work_above_main() {
   [[ "$output" == *"Add a module"* ]]
   [[ "$output" != *"Not released yet"* ]]
 }
+
+# mix new and igniter.new write the version inline, without @version.
+inline_version() {
+  jj new main >/dev/null 2>&1
+  sed -i -e '/^  @version /,+1d' -e 's/version: @version/version: "0.1.0"/' mix.exs
+  ! grep -q '@version' mix.exs
+  jj commit -m "refactor: write the version inline" >/dev/null 2>&1
+  jj bookmark move main --to @- >/dev/null 2>&1
+}
+
+@test "releases a project with an inline version in mix.exs" {
+  inline_version
+  release 0.2.0
+  [ "$status" -eq 0 ]
+  [[ "$(main_file mix.exs)" == *'version: "0.2.0",'* ]]
+}
+
+@test "first release of a new project with an inline version" {
+  remake_project --no-tag
+  inline_version
+  release 0.1.0 --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## [0.1.0]"* ]]
+}
