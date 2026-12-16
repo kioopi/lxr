@@ -196,3 +196,27 @@ run = "exit 3"'
   [ "$status" -eq 0 ]
   [ "$(tag_target v0.2.0)" = "$(jj log -r main --no-graph -T 'change_id')" ]
 }
+
+# jj's working copy is often above main, and git's HEAD with it.
+work_above_main() {
+  jj new main >/dev/null 2>&1
+  echo wip >wip.txt
+  jj commit -m "feat: not released yet" >/dev/null 2>&1
+}
+
+@test "the dry run leaves out commits above main" {
+  work_above_main
+  release 0.2.0 --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Fix it"* ]]
+  [[ "$output" != *"Not released yet"* ]]
+}
+
+@test "the first release dry run leaves out commits above main" {
+  remake_project --no-tag
+  work_above_main
+  release 0.1.0 --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Add a module"* ]]
+  [[ "$output" != *"Not released yet"* ]]
+}

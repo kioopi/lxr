@@ -107,12 +107,10 @@ main() {
   fi
 
   # What this release covers, as a jj revset and as a git range.
-  # git-cliff's range: none means the whole history.
-  local released="::main ~ root()" range=main cliff_range=()
+  local released="::main ~ root()" range=main
   if ! $first; then
     released="::main ~ ::\"$last_tag\""
     range="$last_tag..main"
-    cliff_range=(-- "$range")
   fi
 
   local undescribed
@@ -135,7 +133,14 @@ Describe them with 'jj describe -r <change>'."
 
   if $dry_run; then
     step "Changelog section for $tag"
-    RUST_LOG=warn git cliff --config "$cliff_config" --unreleased --tag "$tag" "${cliff_range[@]}"
+    # git-cliff reads from git's HEAD, which jj often keeps above main (and
+    # it ignores a commit range with --unreleased). A throwaway clone whose
+    # HEAD is main shows exactly what the release will contain.
+    local view
+    view=$(mktemp -d)
+    trap 'rm -rf "$view"' RETURN
+    git clone -q --shared --no-checkout --branch main "$PWD" "$view/repo"
+    RUST_LOG=warn git cliff --config "$cliff_config" --repository "$view/repo" --unreleased --tag "$tag"
     printf '\nDry run: nothing was changed. Release with: mise run release %s\n' "$version"
     return
   fi
