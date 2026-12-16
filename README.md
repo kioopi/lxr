@@ -56,6 +56,11 @@ Both modes take `--ref <branch|tag|commit>` (default `main`), e.g.
 first because setting `includes` replaces mise's default task directories.
 Running the script again only replaces LXR's entry.
 
+If jj is installed, the script also adds a `jj push` alias to your jj
+config: in LXR projects it checks the commit messages of what you're about
+to push (see below), then runs `jj git push` with your arguments. Elsewhere
+it's just `jj git push`. An existing `aliases.push` is left alone.
+
 To update, run `mise run lxr:update` (or `lxr:update --ref <ref>`).
 - In git mode, it clears mise's cached clone. mise never re-fetches it by
   itself.
@@ -122,6 +127,17 @@ Run `mise run lxr --help` for all flags.
   excluded from the published docs instead. Doctor doesn't catch this, which
   is why the check exists.
 
+- **Conventional commits.** `mix lxr.install` adds `mix lxr.commits` to
+  `mix precommit` and pins [committed](https://github.com/crate-ci/committed)
+  in the project's `mise.toml`. It checks that the commits not pushed yet
+  are [conventional commits](https://www.conventionalcommits.org/), against
+  the rules in LXR's `priv/committed.toml` (one place for every project; a
+  project's own `committed.toml` overrides them). `jj push` runs the same
+  check before pushing. In a project that already has history,
+  `lxr.install` records the current commit as a starting point
+  (`--since`), so older commits are never checked. The format is explained
+  in `usage-rules.md`.
+
 - **`Lxr.Check`**: the helper every LXR task uses for the gates. `setup/1`
   adds ex_check and the aliases; `add_tool/2` adds a tool to `.check.exs`.
   It never adds a tool twice and never overwrites tools or a `precommit`
@@ -170,8 +186,9 @@ archives.
 
 CI (GitHub Actions, `.github/workflows/ci.yml`) only calls mise tasks, so
 every CI step runs the same locally: `mise run ci:check` runs the gate and
-the shell tests, and
-`mise run e2e` runs the end-to-end check. `mise run ci:setup` installs the
+the shell tests,
+`mise run ci:commits` checks the commit messages of a push or pull request,
+and `mise run e2e` runs the end-to-end check. `mise run ci:setup` installs the
 mix archives; it's meant for fresh CI runners.
 
 Agents working in this repo: see `AGENTS.md` in the repository root.
@@ -187,13 +204,14 @@ lxr/
 ├── test/
 │   ├── shell/                 # bats tests for mise-tasks/ and bootstrap/
 │   └── e2e/                   # checks run inside e2e-generated projects
-├── mise-tasks/lxr/            # published mise tasks: lxr, lxr:versions, lxr:update
+├── priv/committed.toml        # commit message rules for every project
+├── mise-tasks/lxr/            # published mise tasks: lxr, lxr:versions, lxr:update, lxr:push
 ├── bootstrap/install          # adds the mise include
 ├── docs/                      # roadmap, vision
 ├── mise.toml                  # tool versions (Elixir, Erlang, bats)
 ├── .mise/tasks/               # tasks for developing LXR (e2e, ci:*, test:shell)
 ├── .github/workflows/ci.yml   # calls the ci:* and e2e tasks
-├── usage-rules.md             # planned: rules synced into projects
+├── usage-rules.md             # LXR's rules (commit messages); synced into projects later
 └── usage-rules/skills/        # planned: vendored and own agent skills
 ```
 

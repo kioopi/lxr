@@ -115,6 +115,19 @@ exists.
     tests affected by changes (`mix test --stale`, the `ex_unit_stale` tool,
     which `precommit` excludes). A tool with `enabled: false` never runs, not
     even with `--only`, hence `--except`.
+14. **Conventional commits are part of the baseline.** (decided 2026-12-16;
+    design: `docs/superpowers/specs/2026-12-16-conventional-commits-design.md`)
+    - The rules live in one place, LXR's `priv/committed.toml`, checked with
+      [committed](https://github.com/crate-ci/committed) (pinned in each
+      project's `mise.toml`). A project's own `committed.toml` overrides them.
+    - `mix lxr.commits` checks the commits on no remote yet (or a given
+      range). Merge commits (allowed, so PRs can be merged on GitHub) and
+      undescribed commits are skipped.
+    - Three checkpoints: `mix precommit`, a `jj push` alias (jj runs no git
+      hooks; `bootstrap/install` adds it to the user's jj config) and CI.
+    - Existing history is never rewritten: `lxr.install` in a repository
+      with commits adds `--since <HEAD>`. LXR itself starts at `v0.1.0`.
+    - committed can't forbid capitalized subjects; lowercase is a usage rule.
 
 ---
 
@@ -207,8 +220,16 @@ exists.
 - [x] Switched the dev machine over (2026-12-15): clone mode, removed the
       inline `[tasks.lxr]` and `~/.config/mise/tasks/new-elixir-*` (backed up
       in `~/.local/share/lxr-migration-backup/`).
-- [ ] Release tags (`v0.1.0`, …) so `--ref` and `--lxr …@<ref>` have
-      something stable to pin. Until then the default is `main`.
+- [x] Conventional commits (decision 14): `priv/committed.toml`,
+      `mix lxr.commits` in the gate, `lxr.install` pins committed and records
+      a `--since` starting point, `mise run lxr` makes a conventional first
+      commit and keeps `lxr.install`'s `mise.toml` pins, `lxr:push` behind a
+      `jj push` alias, `ci:commits`, the rule in `usage-rules.md`.
+- [ ] Release tags so `--ref` and `--lxr …@<ref>` have something stable to
+      pin. `v0.1.0` is tagged (2026-12-16); the defaults are still `main`.
+      Next: a release task (one shared script in `priv/`, git-cliff with a
+      `ci` group in `cliff.toml`), unifying the release scripts of
+      margaret_hamilton and mdex_block_tags.
 - [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
   - sets up usage_rules (see decision 12): writes the `usage_rules:` config
     through `Lxr.UsageRules` (the usage_rules installer writes nothing), adds
@@ -300,7 +321,8 @@ LXR's own `.check.exs` is the reference.
   since only ex_crap's own repo needs it.
 
 ### Phase 3: Agent layer
-- [ ] `usage-rules.md` with LXR's standards:
+- [ ] `usage-rules.md` with LXR's standards (the file exists; commit
+      messages are done and reach projects with the usage_rules setup):
   - classic TDD
   - small iterations
   - domain/core work first, verified with tests and in iex, then UI
@@ -350,6 +372,9 @@ be deleted.
 - [ ] Caching for deps, `_build` and the dialyzer PLTs.
 - [ ] A dependency-update workflow (Dependabot as a signal, the
       elixir-deps-update skill for batching updates).
+- [ ] Commit checks for generated projects' CI (`ci:commits` like LXR's),
+      PR titles checked before a squash merge, and `ignore_author_re` for
+      bots in `priv/committed.toml`.
 
 ### Phase 7: Devcontainer (separate project)
 **To be discussed when we reach this phase.**
