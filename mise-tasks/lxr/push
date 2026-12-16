@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#MISE description="Push with jj, checking commit messages first in LXR projects (the 'jj push' alias)"
+#
+# `jj push [args]` runs this through a jj alias that bootstrap/install adds:
+#   jj util exec -- mise run lxr:push -- [args]
+# The arguments go to `jj git push` unchanged. There is no #USAGE spec on
+# purpose: it would make mise parse jj's flags instead of passing them on.
+#
+# In an LXR project (one with deps/lxr, or LXR itself) it first runs
+# `mix lxr.commits` on the commits that are on no remote yet, up to and
+# including the working-copy change, and pushes nothing if one breaks the
+# rules. Anywhere else it is just `jj git push`.
+
+set -euo pipefail
+
+cd "$(jj root)"
+
+if [ -d deps/lxr ] || [ -f lib/mix/tasks/lxr.commits.ex ]; then
+  at="$(jj log -r @ --no-graph -T commit_id)"
+  if ! mix lxr.commits -- "$at" --not --remotes; then
+    cat >&2 <<'MSG'
+
+Nothing was pushed. Reword the commits above with `jj describe -r <change>`,
+then run `jj push` again.
+MSG
+    exit 1
+  fi
+fi
+
+exec jj git push "$@"
