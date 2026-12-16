@@ -131,6 +131,19 @@ exists.
     - Existing history is never rewritten: `lxr.install` in a repository
       with commits adds `--since <HEAD>`. LXR itself starts at `v0.1.0`.
     - committed can't forbid capitalized subjects; lowercase is a usage rule.
+15. **Coverage thresholds start where a fresh project is.** (decided
+    2026-12-16) The gate has to pass on a freshly generated project.
+    - Projects without Phoenix get 100% (a fresh `mix igniter.new` project
+      is at 100%).
+    - Phoenix projects get a floor just under a fresh project's coverage:
+      30% for test coverage (a fresh Phoenix 1.8 project is at 35.3%,
+      mostly `CoreComponents`). The project raises it by hand as generated
+      code gets tested or replaced; later installers (e.g.
+      daisy_ui_components replacing `CoreComponents`) may raise it too.
+    - Doc and spec coverage (doctor) follow the same rule.
+    - Rejected: one low floor everywhere (drops the guard for plain
+      projects for nothing), and 100% with generated Phoenix modules
+      excluded (a module list that varies with Phoenix options).
 
 ---
 
@@ -278,15 +291,23 @@ LXR's own `.check.exs` is the reference.
 
 - [ ] **vibe_kit**: compose its installer (credo, dialyzer, ex_dna, reach,
       ex_slop). Copy its `dialyzer: [plt_add_apps: [:ex_unit]]` setting.
-- [ ] **six**: 100% coverage, via the fork for now
-      (`six@github:kioopi/six@six.install`).
-  - Open a PR to upstream typicalpixel/six.
+- [ ] **six**: coverage threshold (decision 15). Six from Hex; LXR writes
+      the config itself (`test_coverage: [tool: Six, …]`, preferred envs,
+      `.six/` in `.gitignore`), so projects need no git dependency on the fork.
+  - The fork's `six.install` can still go upstream as a PR to
+    typicalpixel/six; LXR can switch to it once it is released.
   - Six does not enforce `minimum_coverage` under `--export-coverage`, and
     `--import-cover` ignores `test_coverage` in mix.exs, so the minimum is
     passed as `--minimum-coverage 100`. Fix in the fork: read `test_coverage`
     in import mode too.
-- [ ] **ex_crap**: `mix crap`. Needs `cover/default.coverdata`. It has no
-      config file, only CLI flags (`--max-score`).
+- [ ] **ex_crap** (deferred): `mix crap`. Needs `cover/default.coverdata`.
+      It has no config file, only CLI flags (`--max-score`).
+  - Blocked: 0.1.1 crashes in consumer projects with `:cover.start/0 is
+    undefined`, because `mix crap` never loads the `:tools` application.
+    Fix upstream: `Mix.ensure_application!(:tools)` in `Mix.Tasks.Crap.run/1`.
+  - On a fresh Phoenix project only `CoreComponents.input/1` fails the
+    default `--max-score 30` (score 156). Add ex_crap once the fix is
+    released and daisy_ui_components replaces `CoreComponents`.
 - [ ] **ex_doc**: generalise `docs/0` from ssg.
   - Needs `only: [:dev, :test]` so precommit can run docs.
   - Internal modules keep their moduledocs but are filtered out of the
@@ -438,5 +459,5 @@ Instrumentation (OpenTelemetry, PromEx), analytics, error tracking, and other
 ## Upstream contributions that shrink LXR
 - six: get the `six.install` installer merged.
 - daisy_ui_components: an Igniter installer.
-- ex_crap: make boundary dev/test-only.
+- ex_crap: load `:tools` in `mix crap`; make boundary dev/test-only.
 - usage_rules: have the installer write the `usage_rules:` config.
