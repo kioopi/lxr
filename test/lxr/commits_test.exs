@@ -33,8 +33,15 @@ defmodule Lxr.CommitsTest do
     String.trim(out)
   end
 
-  defp init(dir) do
+  defp empty_repo(dir) do
     git(dir, ["init", "--quiet", "--initial-branch=main"])
+    dir
+  end
+
+  # A repository with a root commit like the one `mix igniter.new` makes.
+  defp init(dir) do
+    empty_repo(dir)
+    commit(dir, "🔥 initial commit 🔥")
     dir
   end
 
@@ -85,7 +92,7 @@ defmodule Lxr.CommitsTest do
     end
 
     test "is nil in a repository without commits", %{tmp_dir: dir} do
-      init(dir)
+      empty_repo(dir)
 
       assert Commits.head(dir) == nil
     end
@@ -100,6 +107,18 @@ defmodule Lxr.CommitsTest do
     end
   end
 
+  describe "starting_point/1" do
+    test "is HEAD when some history is unpushed", %{tmp_dir: dir} do
+      init(dir)
+
+      assert Commits.starting_point(dir) == Commits.head(dir)
+    end
+
+    test "is nil outside a repository", %{tmp_dir: dir} do
+      assert Commits.starting_point(dir) == nil
+    end
+  end
+
   describe "lint/1 skips" do
     test "a directory that is not a git repository", %{tmp_dir: dir, committed: committed} do
       assert {:skip, message} = Commits.lint(dir: dir, committed: committed)
@@ -107,7 +126,7 @@ defmodule Lxr.CommitsTest do
     end
 
     test "a repository without commits", %{tmp_dir: dir, committed: committed} do
-      init(dir)
+      empty_repo(dir)
 
       assert {:skip, _message} = Commits.lint(dir: dir, committed: committed)
     end
@@ -126,6 +145,24 @@ defmodule Lxr.CommitsTest do
       assert message =~ "no commits to check"
     end
 
+    # E.g. a shallow CI clone without the starting point, where everything
+    # is pushed: nothing to check, so the unknown --since doesn't matter.
+    test "with nothing to check, even for an unknown since", %{
+      tmp_dir: dir,
+      committed: committed
+    } do
+      remote = Path.join(dir, "remote.git")
+      work = Path.join(dir, "work")
+      File.mkdir_p!(work)
+      git(dir, ["init", "--quiet", "--bare", remote])
+      init(work)
+      commit(work, "feat: add a thing")
+      git(work, ["remote", "add", "origin", remote])
+      git(work, ["push", "--quiet", "origin", "main"])
+
+      assert {:skip, _message} = Commits.lint(dir: work, committed: committed, since: "deadbeef")
+    end
+
     test "before looking for committed", %{tmp_dir: dir} do
       assert {:skip, _message} = Commits.lint(dir: dir, committed: "no-such-binary")
     end
@@ -139,6 +176,16 @@ defmodule Lxr.CommitsTest do
   end
 
   describe "lint/1 checks" do
+    test "ignores root commits, which are generated scaffolding", %{
+      tmp_dir: dir,
+      committed: committed
+    } do
+      init(dir)
+      commit(dir, "feat: add a thing")
+
+      assert Commits.lint(dir: dir, committed: committed) == {:ok, 1}
+    end
+
     test "accepts conventional commits", %{tmp_dir: dir, committed: committed} do
       init(dir)
       commit(dir, "feat: add a thing")

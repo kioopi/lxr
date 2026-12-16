@@ -67,3 +67,13 @@ SH
   [ "$status" -eq 0 ]
   grep -q "mix lxr.commits" "$calls"
 }
+
+@test "it uses the gate's starting point from .check.exs" {
+  mkdir -p "$repo/deps/lxr"
+  cat >"$repo/.check.exs" <<'EXS'
+[tools: [{:commits, "mix lxr.commits --since abc123"}]]
+EXS
+  run "$push"
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p "$calls")" = "mix lxr.commits --since abc123 -- c0ffee --not --remotes" ]
+}

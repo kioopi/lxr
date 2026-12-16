@@ -39,7 +39,8 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
     commits (`mix lxr.commits`), with
     [committed](https://github.com/crate-ci/committed), which is pinned in
     the project's `mise.toml`. In a repository that already has commits,
-    those are exempt: the check gets `--since <the current commit>`.
+    those are exempt: if some are not pushed yet, the check gets
+    `--since <the current commit>`.
 
     ## Example
 
@@ -83,8 +84,8 @@ if Code.ensure_loaded?(Igniter) do
       |> extract_gettext()
     end
 
-    # A repository with history gets a starting point: commits from before
-    # the project adopted LXR are never checked. New projects from
+    # A repository with unpushed history gets a starting point: commits from
+    # before the project adopted LXR are never checked. New projects from
     # `mise run lxr` get none; their repository is created afterwards.
     defp commits_tool(igniter) do
       case git_head(igniter) do
@@ -99,7 +100,7 @@ if Code.ensure_loaded?(Igniter) do
       if igniter.assigns[:test_mode?] && not Map.has_key?(igniter.assigns, :lxr_project_dir) do
         nil
       else
-        Lxr.Commits.head(Map.get(igniter.assigns, :lxr_project_dir, File.cwd!()))
+        Lxr.Commits.starting_point(Map.get(igniter.assigns, :lxr_project_dir, File.cwd!()))
       end
     end
 

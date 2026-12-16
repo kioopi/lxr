@@ -42,6 +42,8 @@ defmodule Mix.Tasks.Lxr.CommitsTest do
 
   defp repo(dir, messages) do
     git(dir, ["init", "--quiet", "--initial-branch=main"])
+    # Root commits are never checked; start like `mix igniter.new` does.
+    git(dir, ["commit", "--quiet", "--allow-empty", "-m", "🔥 initial commit 🔥"])
 
     for message <- messages do
       git(dir, ["commit", "--quiet", "--allow-empty", "-m", message])

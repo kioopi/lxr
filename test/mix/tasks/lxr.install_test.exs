@@ -119,6 +119,24 @@ defmodule Mix.Tasks.Lxr.InstallTest do
       assert igniter.issues == []
     end
 
+    # Pushed history is never checked anyway; a recorded sha would only
+    # break shallow clones and rebased branches.
+    test "it records no starting point when everything is pushed" do
+      dir = git_repo()
+      remote = dir <> ".git"
+      on_exit(fn -> File.rm_rf!(remote) end)
+      {_out, 0} = System.cmd("git", ["init", "--quiet", "--bare", remote])
+      {_out, 0} = System.cmd("git", ["remote", "add", "origin", remote], cd: dir)
+      {_out, 0} = System.cmd("git", ["push", "--quiet", "origin", "HEAD:main"], cd: dir)
+
+      igniter =
+        test_project()
+        |> Igniter.assign(:lxr_project_dir, dir)
+        |> Igniter.compose_task("lxr.install", [])
+
+      assert content(igniter, ".check.exs") =~ ~s({:commits, "mix lxr.commits"})
+    end
+
     test "it keeps an existing commit check and its starting point" do
       igniter =
         [files: %{".check.exs" => ~s([tools: [{:commits, "mix lxr.commits --since old"}]]\n)}]

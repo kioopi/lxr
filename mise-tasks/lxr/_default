@@ -106,6 +106,12 @@ fi
 mise config set --file "$toml" tools.elixir "$elixir"
 mise config set --file "$toml" tools.erlang "$erlang"
 
+# lxr.install pins committed, which `mix precommit` uses to check commit
+# messages; install it now so the first `mix precommit` works.
+if committed="$(mise config get --file "$toml" tools.committed 2>/dev/null)"; then
+  mise install "committed@$committed"
+fi
+
 # A conventional commit: the project's own `mix precommit` checks it.
 message="chore: generate $name with lxr"
 case "$vcs" in

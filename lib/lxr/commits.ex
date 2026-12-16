@@ -68,6 +68,22 @@ defmodule Lxr.Commits do
   end
 
   @doc """
+  The starting point to record for a project adopting the rules: `head/1`,
+  but only if some of its history is on no remote yet. Pushed history is
+  never checked anyway, so it needs no starting point.
+  """
+  @spec starting_point(Path.t()) :: String.t() | nil
+  def starting_point(dir) do
+    with sha when is_binary(sha) <- head(dir),
+         {:ok, unpushed} when unpushed != "" <-
+           git(dir, ["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"]) do
+      sha
+    else
+      _pushed -> nil
+    end
+  end
+
+  @doc """
   Checks the commit messages of a repository.
 
   Options:
@@ -78,7 +94,8 @@ defmodule Lxr.Commits do
     * `:since`: a commit; it and its ancestors are never checked
     * `:committed`: the committed executable (default: `"committed"`)
 
-  Merge commits and commits without a description are never checked.
+  Merge commits, root commits (generated scaffolding) and commits without
+  a description are never checked.
   Returns `{:skip, reason}` when there is nothing to check (no repository,
   no commits), `{:ok, count}` when every checked commit follows the rules,
   and `{:error, failures}` otherwise. Raises `Lxr.Commits.Error` when
@@ -117,19 +134,27 @@ defmodule Lxr.Commits do
   end
 
   defp commits(dir, opts) do
-    # `^since` goes first: a `--not` among the revisions would invert it.
-    exclude = since(dir, opts[:since])
     revs = Keyword.get(opts, :revs, [])
     revs = if revs == [], do: @default_revs, else: revs
-    format = "--format=%H%x1f%s%x1f%B%x1e"
 
-    case git(dir, ["log", "--no-merges", format | exclude ++ revs]) do
+    # The starting point is only resolved when there is something to check:
+    # a shallow clone may not have it, and then usually has nothing to check.
+    case {list(dir, revs), opts[:since]} do
+      {[], _since} -> []
+      {commits, nil} -> commits
+      # `^since` goes first: a `--not` among the revisions would invert it.
+      {_commits, since} -> list(dir, since(dir, since) ++ revs)
+    end
+  end
+
+  defp list(dir, revs) do
+    format = "--format=%H%x1f%P%x1f%s%x1f%B%x1e"
+
+    case git(dir, ["log", "--no-merges", format | revs]) do
       {:ok, out} -> parse(out)
       {:error, out} -> raise Error, "could not list the commits #{Enum.join(revs, " ")}: #{out}"
     end
   end
-
-  defp since(_dir, nil), do: []
 
   defp since(dir, rev) do
     case git(dir, ["rev-parse", "--verify", "--quiet", rev <> "^{commit}"]) do
@@ -138,7 +163,8 @@ defmodule Lxr.Commits do
 
       {:error, _out} ->
         raise Error,
-              "unknown commit #{rev} (--since); was it rewritten? Update the starting point"
+              "unknown commit #{rev} (--since); was it rewritten, or is this a shallow " <>
+                "clone? Update the starting point in .check.exs"
     end
   end
 
@@ -147,9 +173,13 @@ defmodule Lxr.Commits do
     |> String.split("\x1e")
     |> Enum.map(&String.trim_leading/1)
     |> Enum.reject(&(&1 == ""))
-    |> Enum.map(&String.split(&1, "\x1f", parts: 3))
-    |> Enum.reject(fn [_sha, _subject, body] -> String.trim(body) == "" end)
-    |> Enum.map(fn [sha, subject, _body] -> %{sha: sha, subject: subject} end)
+    |> Enum.map(&String.split(&1, "\x1f", parts: 4))
+    # Root commits (no parents) are generated scaffolding, e.g. the one
+    # `mix igniter.new` makes after LXR's installer has run.
+    |> Enum.reject(fn [_sha, parents, _subject, body] ->
+      parents == "" or String.trim(body) == ""
+    end)
+    |> Enum.map(fn [sha, _parents, subject, _body] -> %{sha: sha, subject: subject} end)
   end
 
   defp find_committed(name) do

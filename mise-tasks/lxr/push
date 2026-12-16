@@ -17,7 +17,14 @@ cd "$(jj root)"
 
 if [ -d deps/lxr ] || [ -f lib/mix/tasks/lxr.commits.ex ]; then
   at="$(jj log -r @ --no-graph -T commit_id)"
-  if ! mix lxr.commits -- "$at" --not --remotes; then
+  # The same starting point as the gate (`mix lxr.commits --since <rev>` in
+  # .check.exs), so history from before the project adopted LXR is exempt.
+  since=()
+  if [ -f .check.exs ]; then
+    rev="$(grep -o 'lxr\.commits --since [^" ]*' .check.exs | head -n1 | sed 's/.* //' || true)"
+    [ -n "$rev" ] && since=(--since "$rev")
+  fi
+  if ! mix lxr.commits "${since[@]}" -- "$at" --not --remotes; then
     cat >&2 <<'MSG'
 
 Nothing was pushed. Reword the commits above with `jj describe -r <change>`,
