@@ -33,8 +33,11 @@ defmodule Lxr.E2E.AssertProject do
         expect_dep(config[:deps], :lxr),
         expect_dep(config[:deps], :ex_check),
         expect_tools(),
-        expect_committed_pin()
-      ] ++ if(extra == ["release"], do: expect_release_task(), else: [])
+        expect_committed_pin(),
+        expect_dep(config[:deps], :usage_rules)
+      ] ++
+        expect_usage_rules(config[:usage_rules], variant) ++
+        if(extra == ["release"], do: expect_release_task(), else: [])
 
     case Enum.reject(failures, &(&1 == :ok)) do
       [] ->
@@ -87,6 +90,42 @@ defmodule Lxr.E2E.AssertProject do
     mise = if File.exists?("mise.toml"), do: File.read!("mise.toml"), else: ""
 
     expect(String.contains?(mise, pin), "mise.toml pins #{pin}", mise)
+  end
+
+  # The usage_rules config and what `mix usage_rules.sync` generated from it.
+  # Phoenix writes its own rules into AGENTS.md; they must survive.
+  defp expect_usage_rules(config, variant) do
+    rules = List.wrap(config[:usage_rules])
+    agents = if File.exists?("AGENTS.md"), do: File.read!("AGENTS.md"), else: ""
+    claude = if File.exists?("CLAUDE.md"), do: File.read!("CLAUDE.md"), else: ""
+    lxr_sections = length(String.split(agents, "<!-- lxr-start -->")) - 1
+
+    [
+      expect({:lxr, [sub_rules: []]} in rules, "usage_rules lists LXR's main rules", rules),
+      expect(
+        :lxr in List.wrap(get_in(config, [:skills, :package_skills])),
+        "usage_rules copies LXR's skills",
+        config[:skills]
+      ),
+      expect(lxr_sections == 1, "AGENTS.md has exactly one LXR section", lxr_sections),
+      expect("@AGENTS.md" in String.split(claude, "\n"), "CLAUDE.md includes AGENTS.md", claude)
+    ] ++
+      if variant == "phx" do
+        [
+          expect(
+            "phoenix" in List.wrap(get_in(rules, [:phoenix, :sub_rules])),
+            "usage_rules keeps Phoenix's rules",
+            rules
+          ),
+          expect(
+            String.contains?(agents, "<!-- phoenix:phoenix-start -->"),
+            "AGENTS.md still has Phoenix's rules",
+            agents
+          )
+        ]
+      else
+        []
+      end
   end
 
   # What `mix lxr.gen.release` adds to mise.toml.

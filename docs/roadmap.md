@@ -243,15 +243,18 @@ exists.
       task), and remove their `scripts/release`, `scripts/test/release` and
       `cliff.toml`.
 - [ ] Extend `lxr.install` (the precommit baseline already exists, see Phase 0):
-  - sets up usage_rules (see decision 12): writes the `usage_rules:` config
-    through `Lxr.UsageRules` (the usage_rules installer writes nothing), adds
-    `{:usage_rules, only: [:dev, :test], runtime: false}`, writes `CLAUDE.md`
-    containing `@AGENTS.md`, and runs `mix usage_rules.sync` via
-    `Igniter.add_task` (usage_rules is only fetched after `lxr.install` has
-    run)
-  - `usage_rules.sync --check` runs in precommit automatically (a curated
+  - [x] sets up usage_rules (decision 12; design:
+    `docs/superpowers/specs/2026-12-16-usage-rules-setup-design.md`):
+    `Lxr.UsageRules` writes the `usage_rules:` config (the usage_rules
+    installer writes nothing) with `{:lxr, sub_rules: []}` and
+    `package_skills: [:lxr]`, keeping the sections an existing `AGENTS.md`
+    has (Phoenix 1.8 writes its rules there); adds
+    `{:usage_rules, "~> 1.3", only: [:dev, :test], runtime: false}`; puts
+    `@AGENTS.md` into `CLAUDE.md`; queues `mix usage_rules.sync` after
+    `deps.get`. Tool tasks add LXR sub-rules with `add_sub_rules/2`.
+  - [x] `usage_rules.sync --check` runs in precommit automatically (a curated
     ex_check tool once usage_rules is installed)
-  - extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers
+  - [ ] extends `.gitignore` (mise local files, `/cover/`, `.six/`, superpowers
     docs, `reach_report/`)
   - ~~adds a CLAUDE.md/AGENTS.md preamble~~: replaced by LXR's own
     `usage-rules.md` (decision 12)

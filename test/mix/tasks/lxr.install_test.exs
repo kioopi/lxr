@@ -30,13 +30,33 @@ defmodule Mix.Tasks.Lxr.InstallTest do
       |> Deps.add_dep({:gettext, "~> 1.0"})
       |> Igniter.compose_task("lxr.install", [])
 
-    assert Enum.take(igniter.tasks, -2) == [{"deps.get", []}, {"gettext.extract", []}]
+    assert Enum.take(igniter.tasks, -3) ==
+             [{"deps.get", []}, {"usage_rules.sync", []}, {"gettext.extract", []}]
   end
 
   test "it extracts no gettext messages in projects without gettext" do
     igniter = Igniter.compose_task(test_project(), "lxr.install", [])
 
     refute {"gettext.extract", []} in igniter.tasks
+  end
+
+  test "it sets up usage_rules" do
+    igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+    assert Deps.get_dep(igniter, :usage_rules) ==
+             {:ok, ~s({:usage_rules, "~> 1.3", only: [:dev, :test], runtime: false})}
+
+    assert_creates(igniter, "CLAUDE.md", "@AGENTS.md\n")
+  end
+
+  test "it syncs the rules after fetching dependencies" do
+    igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+    assert Enum.take(igniter.tasks, -2) == [{"deps.get", []}, {"usage_rules.sync", []}]
+  end
+
+  test "its long docs mention usage_rules" do
+    assert Install.Docs.long_doc() =~ "mix usage_rules.sync"
   end
 
   test "it changes nothing when run a second time" do

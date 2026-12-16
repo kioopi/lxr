@@ -25,8 +25,9 @@ LXR has two halves:
    - Igniter tasks (`mix lxr.*`) that install and configure tools. They are
      safe to run again, so re-running them brings an existing project up to
      the current baseline.
-   - Usage rules and skills, synced into the project by
-     `mix usage_rules.sync` (*planned, Phase 3*).
+   - Usage rules and skills, synced into the project's `AGENTS.md` and
+     `.claude/skills/` by `mix usage_rules.sync` (the setup exists; the
+     rules and skills themselves are *planned, Phase 3*).
 
 ## Install
 
@@ -141,6 +142,16 @@ Run `mise run lxr --help` for all flags.
   `lxr.install` records the current commit as a starting point
   (`--since`), so older commits are never checked. The format is explained
   in `usage-rules.md`.
+
+- **Agent rules through [usage_rules](https://hexdocs.pm/usage_rules).**
+  `mix lxr.install` adds usage_rules and a `usage_rules:` config with LXR's
+  main rules (`{:lxr, sub_rules: []}`) and skills, and runs
+  `mix usage_rules.sync`, which writes them into `AGENTS.md`. `CLAUDE.md`
+  includes `AGENTS.md`. Rules the project's `AGENTS.md` already has (Phoenix
+  writes its own) stay in the config; an existing config only gains LXR's
+  entry. `mix precommit` fails while the synced files are out of date, so
+  run `mix usage_rules.sync` after updating LXR. Tasks that install a tool
+  add LXR's matching sub-rule with `Lxr.UsageRules.add_sub_rules/2`.
 
 - **`mix lxr.gen.release`** (opt-in, for libraries) adds
   `mise run release <version> [--dry-run]` to the project's `mise.toml`. It

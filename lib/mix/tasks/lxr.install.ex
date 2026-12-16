@@ -42,6 +42,14 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
     those are exempt: if some are not pushed yet, the check gets
     `--since <the current commit>`.
 
+    It also sets up [usage_rules](https://hexdocs.pm/usage_rules) (see
+    `Lxr.UsageRules`): `mix usage_rules.sync` writes LXR's agent rules into
+    `AGENTS.md` and copies LXR's skills into `.claude/skills/`, and
+    `CLAUDE.md` includes `AGENTS.md`. Rules a project's `AGENTS.md` already
+    has (Phoenix writes some) are kept. Run `mix usage_rules.sync` after
+    updating LXR; `mix precommit` fails while the synced files are out of
+    date.
+
     ## Example
 
     ```sh
@@ -78,9 +86,12 @@ if Code.ensure_loaded?(Igniter) do
       |> Lxr.Check.setup()
       |> Lxr.Check.add_tool(commits_tool(igniter))
       |> Lxr.Mise.pin_tool("committed", Lxr.Commits.committed_version())
+      |> Lxr.UsageRules.setup()
       # Igniter fetches dependencies added by an installer only before
       # queued tasks, so queue the fetch itself.
       |> Igniter.add_task("deps.get")
+      # Needs usage_rules and LXR fetched; runs in its own mix process.
+      |> Igniter.add_task("usage_rules.sync")
       |> extract_gettext()
     end
 
