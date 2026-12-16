@@ -149,9 +149,17 @@ for variant in "${variants[@]}"; do
     *) cd "$work/$app" ;;
   esac
 
+  # The opt-in release task (mix lxr.gen.release), in one variant only.
+  release_check=()
+  if [ "$variant" = plain ]; then
+    step "Adding the release task"
+    mix lxr.gen.release --yes
+    release_check=(release)
+  fi
+
   step "Checking the configuration lxr.install generated"
   # The bootstrap variant creates a plain project, so it gets plain's checks.
-  mix run --no-start "$assertions" "${variant/bootstrap/plain}"
+  mix run --no-start "$assertions" "${variant/bootstrap/plain}" "${release_check[@]}"
 
   step "Running mix precommit"
   mix precommit
