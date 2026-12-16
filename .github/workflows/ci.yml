@@ -28,6 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The commit check needs the history (and the v0.1.0 tag).
+          fetch-depth: 0
 
       # Installs Erlang and Elixir from mise.toml and caches the installs
       # (including MIX_HOME, where archives and dialyzer's core PLTs live).
@@ -44,6 +47,11 @@ jobs:
 
       - run: mise run ci:setup
       - run: mise run ci:check
+      # Conventional commits: the pull request's commits, or the pushed ones.
+      - run: mise run ci:commits --base "$BASE" --head "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
 
   e2e:
     name: e2e (${{ matrix.variant }})
