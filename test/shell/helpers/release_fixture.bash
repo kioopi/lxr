@@ -17,9 +17,13 @@ EOF
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
   export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  # Never the real mise config: projects may define a release:check task.
+  export MISE_GLOBAL_CONFIG_FILE="$BATS_TEST_TMPDIR/mise-global.toml"
+  export MISE_TRUSTED_CONFIG_PATHS="$project"
 }
 
-# make_project [--no-tag]
+# make_project [--no-tag]: without a tag, the project has never been
+# released (and never pushed).
 make_project() {
   mkdir -p "$project/lib"
   cd "$project"
@@ -30,7 +34,11 @@ defmodule Fixture.MixProject do
   @version "0.1.0"
 
   def project do
-    [app: :fixture, version: @version, aliases: [ci: ["format --check-formatted"]]]
+    [
+      app: :fixture,
+      version: @version,
+      aliases: [ci: ["format --check-formatted"]]
+    ]
   end
 end
 EOF
@@ -68,3 +76,11 @@ main_file() { jj file show -r main "$1"; }
 op_id() { jj op log -n1 --no-graph -T 'id'; }
 remote_refs() { git --git-dir="$remote" show-ref || true; }
 tag_target() { jj log -r "tags(exact:\"$1\")" --no-graph -T 'change_id' 2>/dev/null; }
+
+# A new project instead of the one setup made, for tests that need another
+# starting point.
+remake_project() {
+  cd /
+  rm -rf "$project" "$remote"
+  make_project "$@"
+}

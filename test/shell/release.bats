@@ -113,3 +113,86 @@ end'
   git --git-dir="$remote" rev-parse -q --verify refs/tags/v0.2.0
   [ "$(jj log -r '@ & empty() & main+' --no-graph -T 'change_id')" = "$(jj log -r @ --no-graph -T 'change_id')" ]
 }
+
+@test "first release without a tag covers the whole history" {
+  remake_project --no-tag
+  release 0.1.0
+  [ "$status" -eq 0 ]
+  [[ "$(main_file mix.exs)" == *'@version "0.1.0"'* ]]
+  changelog=$(main_file CHANGELOG.md)
+  [[ "$changelog" == "## [0.1.0]"* ]]
+  [[ "$changelog" == *"Add a module"* ]]
+  [[ "$changelog" == *"Fix it"* ]]
+  [ "$(tag_target v0.1.0)" = "$(jj log -r main --no-graph -T 'change_id')" ]
+}
+
+@test "first release may also bump the version" {
+  remake_project --no-tag
+  release 0.2.0
+  [ "$status" -eq 0 ]
+  [[ "$(main_file mix.exs)" == *'@version "0.2.0"'* ]]
+}
+
+@test "first release refuses an older version" {
+  remake_project --no-tag
+  release 0.0.9
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"older than the current version 0.1.0"* ]]
+}
+
+@test "dry run says it is the first release" {
+  remake_project --no-tag
+  release 0.1.0 --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"first release"* ]]
+  [[ "$output" == *"## [0.1.0]"* ]]
+}
+
+@test "a project cliff.toml overrides LXR's" {
+  printf '[changelog]\nbody = "PROJECT CLIFF {{ version }}"\n\n[git]\nconventional_commits = true\n' >cliff.toml
+  release 0.2.0 --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PROJECT CLIFF v0.2.0"* ]]
+}
+
+@test "runs the project's release:check task first" {
+  add_commit "build: add a release check" mise.toml '[tasks."release:check"]
+run = "touch checked"'
+  release 0.2.0
+  [ "$status" -eq 0 ]
+  [ -e "$project/checked" ]
+}
+
+@test "a failing release:check aborts before tagging" {
+  add_commit "build: add a release check" mise.toml '[tasks."release:check"]
+run = "exit 3"'
+  release 0.2.0
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"release:check failed"* ]]
+  [[ "$output" == *"jj op restore"* ]]
+  [ -z "$(tag_target v0.2.0)" ]
+}
+
+@test "prints Hex steps only for packages" {
+  release 0.2.0
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"mix hex.publish"* ]]
+
+  remake_project
+  jj new main >/dev/null 2>&1
+  sed -i 's/^      app: :fixture,$/&\n      package: [licenses: ["MIT"]],/' mix.exs
+  jj commit -m "build: describe the package" >/dev/null 2>&1
+  jj bookmark move main --to @- >/dev/null 2>&1
+  release 0.2.0
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"mix hex.publish"* ]]
+}
+
+@test "runs on the project in the current directory" {
+  mkdir -p deps/lxr/priv
+  cp "$root/priv/release" "$root/priv/cliff.toml" deps/lxr/priv/
+  cd lib
+  run "$project/deps/lxr/priv/release" 0.2.0
+  [ "$status" -eq 0 ]
+  [ "$(tag_target v0.2.0)" = "$(jj log -r main --no-graph -T 'change_id')" ]
+}

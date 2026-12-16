@@ -10,6 +10,11 @@
 # Releases whatever `main` points at, in the project of the current
 # directory. The changelog rules are the project's cliff.toml if it has one,
 # otherwise LXR's priv/cliff.toml next to this script.
+#
+# A project with no release tag yet makes its first release: the changelog
+# covers the whole history, and the version may be the one mix.exs already
+# has. A project can add its own checks as a `release:check` mise task; it
+# runs before `mix ci` and stops the release if it fails.
 set -Eeuo pipefail
 
 # Set once the release starts changing things, so failures can say how to undo.
@@ -76,26 +81,42 @@ main() {
   local cliff_config="$lxr_priv/cliff.toml"
   if [[ -f cliff.toml ]]; then cliff_config="$PWD/cliff.toml"; fi
 
-  local current
-  current=$(mix_version)
-  [[ -n $current ]] || die "could not read @version from mix.exs"
-  [[ $version != "$current" && $(printf '%s\n' "$current" "$version" | sort -V | tail -1) == "$version" ]] ||
-    die "$version is not newer than the current version $current"
-
-  step "Checking the history"
   local main_commit
   main_commit=$(commit_of main) || die "there is no single 'main' bookmark"
+
+  # No earlier release tag below main: this is the first release. It covers
+  # the whole history and may release the version mix.exs already has.
+  local last_tag="" first=false
+  last_tag=$(git describe --tags --abbrev=0 --match 'v*' "$main_commit" 2>/dev/null) || first=true
+
+  local current newest
+  current=$(mix_version)
+  [[ -n $current ]] || die "could not read @version from mix.exs"
+  newest=$(printf '%s\n' "$current" "$version" | sort -V | tail -1)
+  if $first; then
+    [[ $newest == "$version" ]] || die "$version is older than the current version $current"
+  else
+    [[ $version != "$current" && $newest == "$version" ]] ||
+      die "$version is not newer than the current version $current"
+  fi
+
+  step "Checking the history"
   [[ -z $(jj tag list "exact:$tag" 2>/dev/null) ]] || die "tag $tag already exists"
   if [[ -n $(commit_of main@origin) && -n $(jj log -r 'main@origin ~ ::main' --no-graph -T 'change_id') ]]; then
     die "main is behind main@origin; run 'jj git fetch' and rebase first"
   fi
 
-  local last_tag
-  last_tag=$(git describe --tags --abbrev=0 --match 'v*' "$main_commit" 2>/dev/null) ||
-    die "no earlier release tag (v*) below main; tag the last release first"
+  # What this release covers, as a jj revset and as a git range.
+  # git-cliff's range: none means the whole history.
+  local released="::main ~ root()" range=main cliff_range=()
+  if ! $first; then
+    released="::main ~ ::\"$last_tag\""
+    range="$last_tag..main"
+    cliff_range=(-- "$range")
+  fi
 
   local undescribed
-  undescribed=$(jj log -r "(::main ~ ::\"$last_tag\") & description(exact:\"\")" --no-graph \
+  undescribed=$(jj log -r "($released) & description(exact:\"\")" --no-graph \
     -T 'change_id.short() ++ "\n"')
   [[ -z $undescribed ]] || die "these changes have no description and would be left out of the changelog:
 $undescribed
@@ -105,12 +126,16 @@ Describe them with 'jj describe -r <change>'."
   jj git export >/dev/null
   [[ $(git rev-parse main) == "$main_commit" ]] || die "git's main ref does not match jj's main bookmark"
 
-  echo "Releasing $current -> $version. Changes since $last_tag:"
-  git --no-pager log --oneline "$last_tag..main"
+  if $first; then
+    echo "Releasing $version, the first release. Changes:"
+  else
+    echo "Releasing $current -> $version. Changes since $last_tag:"
+  fi
+  git --no-pager log --oneline "$range"
 
   if $dry_run; then
     step "Changelog section for $tag"
-    RUST_LOG=warn git cliff --config "$cliff_config" --unreleased --tag "$tag" -- "$last_tag..main"
+    RUST_LOG=warn git cliff --config "$cliff_config" --unreleased --tag "$tag" "${cliff_range[@]}"
     printf '\nDry run: nothing was changed. Release with: mise run release %s\n' "$version"
     return
   fi
@@ -120,14 +145,22 @@ Describe them with 'jj describe -r <change>'."
 
   step "Creating the release change"
   jj new main -m "chore(release): $tag"
-  sed -E "s/^(  @version )\"$current\"/\1\"$version\"/" mix.exs >mix.exs.tmp && mv mix.exs.tmp mix.exs
-  [[ $(mix_version) == "$version" ]] || die "failed to bump @version in mix.exs"
+  if [[ $version != "$current" ]]; then
+    sed -E "s/^(  @version )\"$current\"/\1\"$version\"/" mix.exs >mix.exs.tmp && mv mix.exs.tmp mix.exs
+    [[ $(mix_version) == "$version" ]] || die "failed to bump @version in mix.exs"
+  fi
 
   step "Generating CHANGELOG.md"
   jj git export >/dev/null
   [[ $(git rev-parse HEAD) == "$main_commit" ]] || die "git's HEAD is not main; git-cliff would read the wrong history"
   RUST_LOG=warn git cliff --config "$cliff_config" --tag "$tag" -o CHANGELOG.md
   sed -n '/^## /,$p' CHANGELOG.md | awk '/^## / && n++ { exit } { print }'
+
+  # Project-specific checks, e.g. a conformance suite.
+  if mise tasks info release:check >/dev/null 2>&1; then
+    step "Running mise run release:check"
+    mise run release:check || die "release:check failed"
+  fi
 
   step "Running mix ci"
   mix ci
@@ -148,6 +181,11 @@ $(printf '\033[32mReleased %s.\033[0m' "$tag")
   version     $current -> $version
   commit      $(jj log -r main --no-graph -T 'change_id.short() ++ " " ++ description.first_line()')
   pushed      main and $tag to origin
+EOF
+
+  # Only packages (a `package:` entry in mix.exs) are published to Hex.
+  grep -qE '^[[:space:]]*package:' mix.exs || return 0
+  cat <<EOF
 
 Publish to Hex:
   mix hex.user whoami     # check you are logged in, otherwise: mix hex.user auth
