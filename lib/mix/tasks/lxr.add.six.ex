@@ -68,7 +68,7 @@ if Code.ensure_loaded?(Igniter) do
 
     @preferred_envs [:six, :"six.detail", :"six.html"]
     @ignored ["/cover/", "/.six/"]
-    @ignore_comment "# Coverage data (mix test --cover) and six's report."
+    @ignore_comment "# Coverage output (mix test --cover, mix six)."
 
     @impl Igniter.Mix.Task
     def info(_argv, _composing_task) do
@@ -156,35 +156,32 @@ if Code.ensure_loaded?(Igniter) do
 
     # An ex_unit tool that doesn't run six is kept, so say what to change.
     defp warn_about_ex_unit(igniter, six_command) do
-      case ex_unit_command(igniter) do
-        command when is_binary(command) ->
-          if command =~ "mix six" do
-            igniter
-          else
-            Igniter.add_notice(igniter, """
-            Kept the `:ex_unit` tool in `.check.exs` (#{inspect(command)}), so
-            coverage is not checked. To check it, run the tests through six:
-            `{:ex_unit, "#{six_command}", retry: "#{six_command}"}`.
-            """)
-          end
-
-        _other ->
+      case Lxr.Check.get_tool(igniter, :ex_unit) do
+        :error ->
           igniter
+
+        {:ok, tool} ->
+          if runs_six?(tool), do: igniter, else: ex_unit_notice(igniter, six_command)
+
+        :dynamic ->
+          ex_unit_notice(igniter, six_command)
       end
     end
 
-    defp ex_unit_command(igniter) do
-      if Igniter.exists?(igniter, ".check.exs") do
-        igniter
-        |> Igniter.include_existing_file(".check.exs")
-        |> Map.fetch!(:rewrite)
-        |> Rewrite.source!(".check.exs")
-        |> Rewrite.Source.get(:content)
-        |> Code.eval_string()
-        |> elem(0)
-        |> Keyword.get(:tools, [])
-        |> Enum.find_value(fn tool -> elem(tool, 0) == :ex_unit && elem(tool, 1) end)
-      end
+    defp runs_six?(tool) do
+      command = elem(tool, 1)
+      opts = if tuple_size(tool) > 2, do: elem(tool, 2), else: []
+
+      is_binary(command) and command =~ "mix six" and
+        Keyword.get(opts, :enabled, true) != false
+    end
+
+    defp ex_unit_notice(igniter, six_command) do
+      Igniter.add_notice(igniter, """
+      Kept the `:ex_unit` tool in `.check.exs`. Unless it runs the tests
+      through six, coverage is not checked. To check it, use:
+      `{:ex_unit, "#{six_command}", retry: "#{six_command}"}`.
+      """)
     end
 
     defp ignore_coverage_output(igniter) do
@@ -192,23 +189,23 @@ if Code.ensure_loaded?(Igniter) do
 
       Igniter.create_or_update_file(igniter, ".gitignore", new_file, fn source ->
         content = Rewrite.Source.get(source, :content)
-        lines = String.split(content, ~r/\R/)
+        newline = if content =~ "\r\n", do: "\r\n", else: "\n"
+        present = content |> String.split(~r/\R/) |> Enum.map(&directory/1)
 
-        case Enum.reject(@ignored, &(&1 in lines)) do
+        case Enum.reject(@ignored, &(directory(&1) in present)) do
           [] ->
             source
 
           missing ->
-            addition = Enum.join([@ignore_comment | missing], "\n")
-
-            Rewrite.Source.update(
-              source,
-              :content,
-              String.trim_trailing(content) <> "\n\n" <> addition <> "\n"
-            )
+            addition = Enum.join([@ignore_comment | missing], newline)
+            updated = String.trim_trailing(content) <> newline <> newline <> addition <> newline
+            Rewrite.Source.update(source, :content, updated)
         end
       end)
     end
+
+    # `cover`, `/cover`, `cover/` and `/cover/` all ignore the directory.
+    defp directory(line), do: line |> String.trim() |> String.trim("/")
   end
 else
   defmodule Mix.Tasks.Lxr.Add.Six do

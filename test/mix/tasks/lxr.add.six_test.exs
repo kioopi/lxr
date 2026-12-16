@@ -101,9 +101,30 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
       |> add_six()
 
     assert content(igniter, ".gitignore") |> String.split("\n") |> Enum.take(3) ==
-             ["/_build/", "", "# Coverage data (mix test --cover) and six's report."]
+             ["/_build/", "", "# Coverage output (mix test --cover, mix six)."]
 
     assert content(igniter, ".gitignore") =~ "\n/cover/\n/.six/\n"
+  end
+
+  test "it keeps the line endings of a CRLF .gitignore" do
+    igniter = test_project(files: %{".gitignore" => "/_build/\r\n"}) |> add_six()
+
+    gitignore = content(igniter, ".gitignore")
+    assert gitignore =~ "/cover/\r\n/.six/\r\n"
+    refute gitignore =~ ~r/[^\r]\n/
+  end
+
+  test "it recognises other spellings of the ignored directories" do
+    igniter = test_project(files: %{".gitignore" => "cover\n.six/\n"}) |> add_six()
+
+    assert content(igniter, ".gitignore") == "cover\n.six/\n"
+  end
+
+  test "it adds only the missing line" do
+    igniter = test_project(files: %{".gitignore" => "/cover/\n"}) |> add_six()
+
+    assert content(igniter, ".gitignore") =~ ~r{/cover/\n\n# .*\n/\.six/\n$}
+    refute content(igniter, ".gitignore") =~ "\n/cover/\n/.six/"
   end
 
   test "it creates .gitignore when missing" do
@@ -146,6 +167,31 @@ defmodule Mix.Tasks.Lxr.Add.SixTest do
 
     assert {:ex_unit, "mix test"} in tools(igniter)
     assert Enum.any?(igniter.notices, &(&1 =~ "mix six --minimum-coverage 100"))
+  end
+
+  for tool <- [
+        ~s({:ex_unit, ["mix", "test"]}),
+        ~s({:ex_unit, false}),
+        ~s({:ex_unit, "mix test", enabled: false}),
+        ~S<{:ex_unit, System.get_env("TEST_CMD", "mix test")}>
+      ] do
+    test "it keeps #{tool} and says how to run it through six" do
+      igniter =
+        test_project(files: %{".check.exs" => "[tools: [#{unquote(tool)}]]"})
+        |> add_six()
+
+      assert content(igniter, ".check.exs") =~ unquote(tool)
+      assert Enum.any?(igniter.notices, &(&1 =~ "mix six --minimum-coverage 100"))
+    end
+  end
+
+  test "it never runs the code in .check.exs" do
+    check_exs = ~S<[tools: [{:credo, File.read!("does-not-exist")}]]>
+
+    igniter = test_project(files: %{".check.exs" => check_exs}) |> add_six()
+
+    assert content(igniter, ".check.exs") =~
+             ~s({:ex_unit, "mix six --minimum-coverage 100", retry: "mix six --minimum-coverage 100"})
   end
 
   test "it says nothing about an ex_unit tool that runs six" do
