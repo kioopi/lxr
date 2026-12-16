@@ -12,3 +12,9 @@ committed = "1.1.12"
 git-cliff = "2.14.2"
 # priv/release and its tests (test/shell/release.bats) work on jj repos.
 jj = "0.48.0"
+
+# Releases LXR with its own shared release script (`mise run release
+# <version> [--dry-run]`); projects get the same task from mix lxr.gen.release.
+[tasks.release]
+description = "Cut a release: bump the version, update CHANGELOG.md, run the gate, tag and push"
+file = "priv/release"

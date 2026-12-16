@@ -191,6 +191,33 @@ the shell tests,
 and `mise run e2e` runs the end-to-end check. `mise run ci:setup` installs the
 mix archives; it's meant for fresh CI runners.
 
+### Releasing
+
+LXR is released with its own release script, `priv/release`, the same one
+libraries get from `mix lxr.gen.release`. Check a release with a dry run
+first; it changes nothing:
+
+```sh
+mise run release 0.2.0 --dry-run
+```
+
+It lists the commits since the last tag and prints the changelog section
+they produce (git-cliff, rules in `priv/cliff.toml`; only conventional
+commits are listed). If an entry is wrong, reword its commit
+(`jj describe -r <change>`) and run the dry run again. Then:
+
+```sh
+mise run release 0.2.0
+```
+
+This refuses to run if the version isn't newer than `mix.exs`, its tag
+exists, `main` is behind `origin`, a change to be released has no
+description, or git and jj disagree. Otherwise it creates a
+`chore(release): v0.2.0` change on top of `main`, bumps `@version`,
+regenerates `CHANGELOG.md`, runs the project's `release:check` mise task (if
+there is one) and `mix ci`, moves `main`, tags it, and pushes both. If a step
+fails, nothing is pushed and it prints the `jj op restore` that undoes it.
+
 Agents working in this repo: see `AGENTS.md` in the repository root.
 
 ## Layout
@@ -205,6 +232,8 @@ lxr/
 │   ├── shell/                 # bats tests for mise-tasks/ and bootstrap/
 │   └── e2e/                   # checks run inside e2e-generated projects
 ├── priv/committed.toml        # commit message rules for every project
+├── priv/release               # the release script (mise run release)
+├── priv/cliff.toml            # changelog rules for releases
 ├── mise-tasks/lxr/            # published mise tasks: lxr, lxr:versions, lxr:update, lxr:push
 ├── bootstrap/install          # adds the mise include
 ├── docs/                      # roadmap, vision
