@@ -169,7 +169,8 @@ Run `mise run lxr --help` for all flags.
   same way (see Releasing below).
 
 - **`Lxr.Check`**: the helper every LXR task uses for the gates. `setup/1`
-  adds ex_check and the aliases; `add_tool/2` adds a tool to `.check.exs`.
+  adds ex_check and the aliases; `add_tool/2` adds a tool to `.check.exs`;
+  `get_tool/2` reads one without running the file.
   It never adds a tool twice and never overwrites tools or a `precommit`
   alias you changed by hand.
 

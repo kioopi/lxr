@@ -63,6 +63,20 @@ defmodule Lxr.CheckTest do
              ]
     end
 
+    test "writes trailing options without brackets when appending" do
+      igniter =
+        test_project(files: %{".check.exs" => ~s([tools: [{:credo, "mix credo --strict"}]])})
+        |> Lxr.Check.add_tool({:six, "mix six", deps: [:ex_unit]})
+
+      assert content(igniter, ".check.exs") =~ ~s({:six, "mix six", deps: [:ex_unit]})
+    end
+
+    test "writes trailing options without brackets in a new file" do
+      igniter = test_project() |> Lxr.Check.add_tool({:six, "mix six", deps: [:ex_unit]})
+
+      assert content(igniter, ".check.exs") =~ ~s({:six, "mix six", deps: [:ex_unit]})
+    end
+
     test "leaves a tool that is already configured as it is" do
       igniter =
         test_project(files: %{".check.exs" => ~s([tools: [{:six, "mix six --custom"}]])})
@@ -194,6 +208,39 @@ defmodule Lxr.CheckTest do
       |> apply_igniter!()
       |> Lxr.Check.setup()
       |> assert_unchanged()
+    end
+  end
+
+  describe "get_tool/2" do
+    defp get_tool(check_exs, name) do
+      test_project(files: %{".check.exs" => check_exs}) |> Lxr.Check.get_tool(name)
+    end
+
+    test "returns a configured tool" do
+      assert get_tool(~s([tools: [{:ex_unit, "mix test", retry: "x"}]]), :ex_unit) ==
+               {:ok, {:ex_unit, "mix test", retry: "x"}}
+    end
+
+    test "returns tools of every shape" do
+      assert get_tool(~s([tools: [{:ex_unit, false}]]), :ex_unit) == {:ok, {:ex_unit, false}}
+
+      assert get_tool(~s([tools: [{:ex_unit, ["mix", "test"]}]]), :ex_unit) ==
+               {:ok, {:ex_unit, ["mix", "test"]}}
+    end
+
+    test "is :error for a tool that is not configured" do
+      assert get_tool(~s([tools: [{:credo, "mix credo"}]]), :ex_unit) == :error
+      assert get_tool(~s([parallel: true]), :ex_unit) == :error
+      assert Lxr.Check.get_tool(test_project(), :ex_unit) == :error
+    end
+
+    test "skips entries that are not tools" do
+      assert get_tool(~s([tools: ["x", {"y", 1}, {:ex_unit, "mix test"}]]), :ex_unit) ==
+               {:ok, {:ex_unit, "mix test"}}
+    end
+
+    test "is :dynamic for a tool that is not a literal, without running it" do
+      assert get_tool(~S<[tools: [{:ex_unit, File.read!("nope")}]]>, :ex_unit) == :dynamic
     end
   end
 end

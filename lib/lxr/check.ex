@@ -81,7 +81,7 @@ if Code.ensure_loaded?(Igniter) do
       new_file = """
       # Tools for the quality gates `mix precommit` and `mix quick` (ex_check).
       # ex_check adds its curated tools on top; see `mix help check`.
-      [tools: [#{inspect(tool, limit: :infinity, printable_limit: :infinity)}]]
+      [tools: [#{source(tool)}]]
       """
 
       Igniter.create_or_update_elixir_file(igniter, ".check.exs", new_file, fn zipper ->
@@ -99,12 +99,60 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Parsed from source so tuples print as tuples, not as `key => value`.
-    defp quoted(term) do
-      term |> inspect(limit: :infinity, printable_limit: :infinity) |> Sourceror.parse_string!()
+    defp quoted(term), do: term |> source() |> Sourceror.parse_string!()
+
+    # Elixir source for a term: trailing keyword options without brackets,
+    # as people write them (`inspect/1` writes `[deps: [:ex_unit]]`).
+    defp source(term), do: term |> Macro.escape() |> Macro.to_string()
+
+    @doc """
+    Returns the tool named `name` from `.check.exs`.
+
+    `{:ok, tool}` for a configured tool, in any tuple shape (e.g.
+    `{:ex_unit, "mix test", retry: "mix test --failed"}` or
+    `{:ex_unit, false}`). `:dynamic` when the tool is configured with code
+    that isn't a literal; that code is never run. `:error` when there is no
+    such tool or no `.check.exs`.
+    """
+    @spec get_tool(Igniter.t(), atom()) :: {:ok, tuple()} | :dynamic | :error
+    def get_tool(igniter, name) when is_atom(name) do
+      with true <- Igniter.exists?(igniter, ".check.exs"),
+           {:ok, zipper} <- check_exs(igniter),
+           {:ok, tools} <- CodeKeyword.get_key(zipper, :tools),
+           {:ok, tool} <- CodeList.move_to_list_item(tools, &(tool_name(&1) == name)) do
+        literal_tool(tool.node)
+      else
+        _missing -> :error
+      end
     end
 
-    defp tool_name(zipper) do
-      case zipper.node do
+    defp check_exs(igniter) do
+      igniter
+      |> Igniter.include_existing_file(".check.exs")
+      |> Map.fetch!(:rewrite)
+      |> Rewrite.source!(".check.exs")
+      |> Rewrite.Source.get(:quoted)
+      |> Sourceror.Zipper.zip()
+      |> then(&{:ok, &1})
+    end
+
+    defp literal_tool(node) do
+      ast = node |> Sourceror.to_string() |> Code.string_to_quoted!()
+
+      if Macro.quoted_literal?(ast) do
+        {tool, _binding} = Code.eval_quoted(ast)
+        {:ok, tool}
+      else
+        :dynamic
+      end
+    end
+
+    defp tool_name(zipper), do: node_tool_name(zipper.node)
+
+    # Two-element tuples can arrive wrapped in a block.
+    defp node_tool_name(node) do
+      case node do
+        {:__block__, _, [{_, _} = tuple]} -> node_tool_name(tuple)
         {{:__block__, _, [name]}, _} when is_atom(name) -> name
         {:{}, _, [{:__block__, _, [name]} | _]} when is_atom(name) -> name
         _other -> nil
