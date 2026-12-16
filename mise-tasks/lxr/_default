@@ -10,7 +10,7 @@
 #USAGE   choices "jj" "git" "none"
 #USAGE }
 #USAGE flag "--dir <dir>" help="Where to create the outer directory (default: the current directory)"
-#USAGE flag "--lxr <source>" env="LXR_SOURCE" help="Where Igniter installs LXR from, e.g. github:kioopi/lxr@v0.1.0 or path:/src/lxr" default="github:kioopi/lxr"
+#USAGE flag "--lxr <source>" env="LXR_SOURCE" help="Where Igniter installs LXR from, e.g. github:kioopi/lxr@v0.2.0 or path:/src/lxr (default: the LXR version these tasks come from)"
 
 # Creates the usual layout:
 #
@@ -29,10 +29,39 @@ phx="${usage_phx:-false}"
 phx_args="${usage_phx_args:-}"
 extra="${usage_extra:-}"
 vcs="${usage_vcs:-jj}"
-lxr_source="${usage_lxr:-github:kioopi/lxr}"
 parent="${usage_dir:-${MISE_ORIGINAL_CWD:-$PWD}}"
 
 say() { printf '\n==> %s\n' "$*"; }
+
+# LXR's version in new projects is the one these tasks come from, so the
+# bootstrap and the dependency never drift apart: the release tag (or
+# commit) of the clone (bootstrap/install --mode clone) or of mise's cached
+# git include (--mode git). A development checkout installs main.
+default_lxr_source() {
+  local checkout home cache ref
+  checkout="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  home="$(cd "${LXR_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/lxr}" 2>/dev/null && pwd || true)"
+  cache="$(mise cache path 2>/dev/null || true)/remote-git-tasks-cache"
+  case "$checkout" in
+    "$cache"/* | "$home")
+      ref="$(git -C "$checkout" describe --tags --exact-match --match 'v*' 2>/dev/null ||
+        git -C "$checkout" rev-parse HEAD)"
+      echo "github:kioopi/lxr@$ref"
+      ;;
+    *)
+      echo "note: running from a development checkout ($checkout); installing LXR from main (pass --lxr path:$checkout to use it)" >&2
+      echo "github:kioopi/lxr"
+      ;;
+  esac
+}
+
+lxr_source="${usage_lxr:-${LXR_SOURCE:-}}"
+[ -n "$lxr_source" ] || lxr_source="$(default_lxr_source)"
+# For the tests only: show what would be installed, and stop.
+if [ -n "${LXR_PRINT_SOURCE:-}" ]; then
+  echo "$lxr_source"
+  exit 0
+fi
 fail() {
   echo "error: $*" >&2
   exit 1
