@@ -35,6 +35,12 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
       * `mix quick`: the fast gate, often during development
       * `mix ci`: same as `mix precommit`
 
+    `mix precommit` also checks that commit messages are conventional
+    commits (`mix lxr.commits`), with
+    [committed](https://github.com/crate-ci/committed), which is pinned in
+    the project's `mise.toml`. In a repository that already has commits,
+    those are exempt: the check gets `--since <the current commit>`.
+
     ## Example
 
     ```sh
@@ -69,10 +75,32 @@ if Code.ensure_loaded?(Igniter) do
     def igniter(igniter) do
       igniter
       |> Lxr.Check.setup()
+      |> Lxr.Check.add_tool(commits_tool(igniter))
+      |> Lxr.Mise.pin_tool("committed", Lxr.Commits.committed_version())
       # Igniter fetches dependencies added by an installer only before
       # queued tasks, so queue the fetch itself.
       |> Igniter.add_task("deps.get")
       |> extract_gettext()
+    end
+
+    # A repository with history gets a starting point: commits from before
+    # the project adopted LXR are never checked. New projects from
+    # `mise run lxr` get none; their repository is created afterwards.
+    defp commits_tool(igniter) do
+      case git_head(igniter) do
+        nil -> {:commits, "mix lxr.commits"}
+        sha -> {:commits, "mix lxr.commits --since #{sha}"}
+      end
+    end
+
+    # The project directory is the current one; tests assign another, and
+    # read no repository unless they do.
+    defp git_head(igniter) do
+      if igniter.assigns[:test_mode?] and not Map.has_key?(igniter.assigns, :lxr_project_dir) do
+        nil
+      else
+        Lxr.Commits.head(Map.get(igniter.assigns, :lxr_project_dir, File.cwd!()))
+      end
     end
 
     # ex_check checks that gettext's POT files are up to date. Phoenix

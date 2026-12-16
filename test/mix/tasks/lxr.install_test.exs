@@ -60,4 +60,72 @@ defmodule Mix.Tasks.Lxr.InstallTest do
     assert docs.long_doc() =~ docs.short_doc()
     assert docs.long_doc() =~ docs.example()
   end
+
+  defp content(igniter, path) do
+    igniter.rewrite |> Rewrite.source!(path) |> Rewrite.Source.get(:content)
+  end
+
+  # A repository with one commit, outside LXR's own repository.
+  defp git_repo do
+    dir = Path.join(System.tmp_dir!(), "lxr-install-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    env = [
+      {"GIT_AUTHOR_NAME", "test"},
+      {"GIT_AUTHOR_EMAIL", "test@example.com"},
+      {"GIT_COMMITTER_NAME", "test"},
+      {"GIT_COMMITTER_EMAIL", "test@example.com"}
+    ]
+
+    {_out, 0} = System.cmd("git", ["init", "--quiet"], cd: dir)
+
+    {_out, 0} =
+      System.cmd("git", ["commit", "--quiet", "--allow-empty", "-m", "x"], cd: dir, env: env)
+
+    dir
+  end
+
+  describe "commit messages" do
+    test "it adds the commit check to the gate" do
+      igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+      assert content(igniter, ".check.exs") =~ ~s({:commits, "mix lxr.commits"})
+    end
+
+    test "it exempts the history a repository already has" do
+      dir = git_repo()
+
+      igniter =
+        test_project()
+        |> Igniter.assign(:lxr_project_dir, dir)
+        |> Igniter.compose_task("lxr.install", [])
+
+      sha = Lxr.Commits.head(dir)
+      assert content(igniter, ".check.exs") =~ ~s({:commits, "mix lxr.commits --since #{sha}"})
+    end
+
+    test "it keeps an existing commit check and its starting point" do
+      igniter =
+        [files: %{".check.exs" => ~s([tools: [{:commits, "mix lxr.commits --since old"}]]\n)}]
+        |> test_project()
+        |> Igniter.assign(:lxr_project_dir, git_repo())
+        |> Igniter.compose_task("lxr.install", [])
+
+      check = content(igniter, ".check.exs")
+      assert check =~ "--since old"
+      assert check |> String.split("lxr.commits") |> length() == 2
+    end
+
+    test "it pins committed in mise.toml" do
+      igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+      assert content(igniter, "mise.toml") =~
+               ~s(committed = "#{Lxr.Commits.committed_version()}")
+    end
+
+    test "its long docs mention the commit check" do
+      assert Install.Docs.long_doc() =~ "mix lxr.commits"
+    end
+  end
 end
