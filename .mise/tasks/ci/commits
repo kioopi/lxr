@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="CI: check the commit messages of a push or pull request"
+#USAGE flag "--base <sha>" help="Last commit before the pushed or proposed ones"
+#USAGE flag "--head <sha>" help="Last pushed or proposed commit"
+
+# Checks the commits in base..head with `mix lxr.commits`. Without a base, or
+# with git's all-zero one (a new branch), it checks what's on no remote yet.
+# Everything up to v0.1.0 predates the rule.
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+
+base="${usage_base:-}"
+head="${usage_head:-HEAD}"
+
+if [ -z "$base" ] || [[ "$base" =~ ^0+$ ]]; then
+  mix lxr.commits --since v0.1.0
+else
+  mix lxr.commits --since v0.1.0 -- "$base..$head"
+fi
