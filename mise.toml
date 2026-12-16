@@ -7,3 +7,8 @@ bats = "1.14.0"
 # Checks commit messages (mix lxr.commits). Must match
 # Lxr.Commits.committed_version/0.
 committed = "1.1.12"
+# Changelogs for releases (priv/release). Must match
+# Lxr.Release.git_cliff_version/0.
+git-cliff = "2.14.2"
+# priv/release and its tests (test/shell/release.bats) work on jj repos.
+jj = "0.48.0"
