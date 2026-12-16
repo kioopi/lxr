@@ -43,7 +43,7 @@ script asks which one you want (or pass `--mode`):
 - **`--mode git`**: include the tasks straight from GitHub:
   ```toml
   [task_config]
-  includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=main"]
+  includes = ["~/.config/mise/tasks", "git::https://github.com/kioopi/lxr.git//mise-tasks?ref=v0.2.0"]
   ```
   mise only loads `git::` includes with its **experimental** setting on, so
   this mode turns `experimental = true` on in your global config. If it's
@@ -51,8 +51,9 @@ script asks which one you want (or pass `--mode`):
 - **`--mode clone`**: clone LXR to `~/.local/share/lxr` (or `$LXR_HOME`) and
   include `~/.local/share/lxr/mise-tasks`. No experimental setting needed.
 
-Both modes take `--ref <branch|tag|commit>` (default `main`), e.g.
-`… | bash -s -- --mode clone --ref <ref>`. `~/.config/mise/tasks` is listed
+Both modes install the newest release tag (`main` if there is none yet). To
+pick another version, pass `--ref <branch|tag|commit>`, e.g.
+`… | bash -s -- --mode clone --ref main`. `~/.config/mise/tasks` is listed
 first because setting `includes` replaces mise's default task directories.
 Running the script again only replaces LXR's entry.
 
@@ -61,7 +62,8 @@ config: in LXR projects it checks the commit messages of what you're about
 to push (see below), then runs `jj git push` with your arguments. Elsewhere
 it's just `jj git push`. An existing `aliases.push` is left alone.
 
-To update, run `mise run lxr:update` (or `lxr:update --ref <ref>`).
+To update to the newest release, run `mise run lxr:update` (or
+`lxr:update --ref <ref>`).
 - In git mode, it clears mise's cached clone. mise never re-fetches it by
   itself.
 - In clone mode, it moves the clone to the ref.

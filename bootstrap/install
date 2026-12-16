@@ -2,7 +2,7 @@
 # Installs LXR: adds its mise tasks to your global mise task discovery.
 #
 #   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash
-#   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --mode clone --ref v0.1.0
+#   curl -fsSL https://raw.githubusercontent.com/kioopi/lxr/main/bootstrap/install | bash -s -- --mode clone --ref main
 #
 # Options:
 #   --mode git     Include the tasks straight from GitHub (a mise `git::`
@@ -10,7 +10,8 @@
 #                  so this mode turns that setting on in your global config.
 #   --mode clone   Clone LXR to $LXR_HOME (default ~/.local/share/lxr) and
 #                  include that directory. Needs no experimental setting.
-#   --ref <ref>    Branch, tag or commit to use (default: main)
+#   --ref <ref>    Branch, tag or commit to use (default: the newest release
+#                  tag, or main if there is none)
 #   --path <dir>   Include a local LXR checkout as it is (for LXR development)
 #
 # Without --mode: if experimental is already on, git mode is used. Otherwise
@@ -28,10 +29,10 @@ repo="${LXR_REPO:-https://github.com/kioopi/lxr.git}"
 home="${LXR_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/lxr}"
 tty="${LXR_TTY:-/dev/tty}"
 mode=""
-ref="main"
+ref=""
 path=""
 
-usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; }
+usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; }
 fail() {
   echo "error: $*" >&2
   exit 1
@@ -107,6 +108,21 @@ sync_clone() {
     git -C "$home" checkout --quiet --detach "$ref" ||
     fail "ref '$ref' not found in $repo"
 }
+
+# The newest release tag (vX.Y.Z, no pre-releases) of $1; empty if there is
+# none or the repo can't be reached.
+latest_tag() {
+  git ls-remote --tags --refs "$1" 'v*' 2>/dev/null |
+    sed -n 's|.*refs/tags/||p' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true
+}
+
+if [ -z "$path" ] && [ -z "$ref" ]; then
+  ref="$(latest_tag "$repo")"
+  if [ -z "$ref" ]; then
+    echo "warning: found no release tag in $repo; using main" >&2
+    ref=main
+  fi
+fi
 
 if [ -n "$path" ]; then
   entry="$(cd "$path" && pwd)/mise-tasks"

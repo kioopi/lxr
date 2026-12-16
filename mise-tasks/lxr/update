@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Update LXR's tasks to a ref (default: main)"
-#USAGE flag "--ref <ref>" help="Branch, tag or commit to update LXR's tasks to" default="main"
+#MISE description="Update LXR's tasks to a ref (default: the newest release)"
+#USAGE flag "--ref <ref>" help="Branch, tag or commit to update LXR's tasks to (default: the newest release tag)"
 
 # Updates however LXR was installed (see bootstrap/install), which this script
 # can tell from where it runs:
@@ -8,13 +8,16 @@
 #   * from mise's cache of a git include (--mode git): re-points the include
 #     to the ref and clears the cache. mise never re-fetches a cached include
 #     by itself, so even `main` only moves after that.
+#
+# Without --ref, bootstrap/install picks the newest release tag.
 #   * from a local clone (--mode clone): moves the clone to the ref.
 #   * from anywhere else, i.e. a development checkout (--path): nothing to do;
 #     update the checkout yourself.
 
 set -euo pipefail
 
-ref="${usage_ref:-main}"
+ref_args=()
+if [ -n "${usage_ref:-}" ]; then ref_args=(--ref "$usage_ref"); fi
 checkout="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 install="$checkout/bootstrap/install"
 cache="$(mise cache path)/remote-git-tasks-cache"
@@ -25,12 +28,12 @@ home="$(cd "${LXR_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/lxr}" 2>/dev/null &
 
 case "$checkout" in
   "$cache"/*)
-    "$install" --mode git --ref "$ref"
+    "$install" --mode git "${ref_args[@]}"
     rm -rf "$cache"
     echo "Cleared mise's cached copy of the git include ($cache)."
     ;;
   "$home")
-    LXR_REPO="$(git -C "$home" config --get remote.origin.url)" "$install" --mode clone --ref "$ref"
+    LXR_REPO="$(git -C "$home" config --get remote.origin.url)" "$install" --mode clone "${ref_args[@]}"
     ;;
   *)
     echo "LXR runs from a development checkout ($checkout); update it with jj or git." >&2

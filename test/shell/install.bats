@@ -14,6 +14,10 @@ setup() {
   export LXR_TTY="$BATS_TEST_TMPDIR/no-tty"
   unset MISE_EXPERIMENTAL
   git_include="git::https://github.com/kioopi/lxr.git//mise-tasks"
+  # Never GitHub: looking up the newest release tag of the real repo finds
+  # nothing (and falls back to main) unless a test provides a source repo.
+  export GIT_CONFIG_GLOBAL="$BATS_TEST_TMPDIR/gitconfig" GIT_CONFIG_NOSYSTEM=1
+  git config --global url."$BATS_TEST_TMPDIR/no-such-repo".insteadOf https://github.com/kioopi/lxr.git
 }
 
 includes() { mise config get -f "$MISE_GLOBAL_CONFIG_FILE" task_config.includes; }
@@ -209,4 +213,40 @@ TOML
   run "$install" --path "$root"
   [ "$status" -eq 0 ]
   [ ! -e "$JJ_CONFIG" ]
+}
+
+@test "without --ref, a clone uses the newest release tag, skipping pre-releases" {
+  make_source_repo
+  git -C "$src" tag v0.9.0
+  echo v3 >"$src/VERSION"
+  git -C "$src" commit --quiet -am v3
+  git -C "$src" tag v0.10.0-rc.1
+  run "$install" --mode clone
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$LXR_HOME" rev-parse HEAD)" = "$(git -C "$src" rev-parse v0.9.0)" ]
+}
+
+@test "without --ref, the git include pins the newest release tag" {
+  make_source_repo
+  run "$install" --mode git
+  [ "$status" -eq 0 ]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"git::$src//mise-tasks?ref=v0.1.0\"]" ]
+}
+
+@test "without --ref, falls back to main when no release tag can be found" {
+  run "$install" --mode git
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"using main"* ]]
+  [ "$(includes)" = "[\"~/.config/mise/tasks\", \"$git_include?ref=main\"]" ]
+}
+
+@test "lxr:update without --ref moves a clone to the newest release tag" {
+  make_source_repo
+  "$install" --mode clone --ref main
+  git -C "$src" tag v0.2.0
+  echo v3 >"$src/VERSION"
+  git -C "$src" commit --quiet -am v3
+  run "$LXR_HOME/mise-tasks/lxr/update"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$LXR_HOME" describe --tags --exact-match)" = "v0.2.0" ]
 }
