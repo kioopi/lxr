@@ -50,6 +50,11 @@ defmodule Mix.Tasks.Lxr.Install.Docs do
     updating LXR; `mix precommit` fails while the synced files are out of
     date.
 
+    It adds LXR's quality tools through `mix lxr.quality`. Currently that is
+    a test coverage gate with [six](https://hex.pm/packages/six): 100%, or
+    30% in projects that depend on Phoenix (see `mix help lxr.add.six` for
+    how to raise it).
+
     ## Example
 
     ```sh
@@ -76,7 +81,8 @@ if Code.ensure_loaded?(Igniter) do
         example: __MODULE__.Docs.example(),
         # Added to consumer projects as a dev/test-only, non-runtime dependency.
         only: [:dev, :test],
-        dep_opts: [runtime: false]
+        dep_opts: [runtime: false],
+        composes: ["lxr.quality"]
       }
     end
 
@@ -87,6 +93,7 @@ if Code.ensure_loaded?(Igniter) do
       |> Lxr.Check.add_tool(commits_tool(igniter))
       |> Lxr.Mise.pin_tool("committed", Lxr.Commits.committed_version())
       |> Lxr.UsageRules.setup()
+      |> Igniter.compose_task("lxr.quality", [])
       # Igniter fetches dependencies added by an installer only before
       # queued tasks, so queue the fetch itself.
       |> Igniter.add_task("deps.get")

@@ -59,6 +59,29 @@ defmodule Mix.Tasks.Lxr.InstallTest do
     assert Install.Docs.long_doc() =~ "mix usage_rules.sync"
   end
 
+  test "it sets up the coverage gate" do
+    igniter = Igniter.compose_task(test_project(), "lxr.install", [])
+
+    assert {:ok, "{:six" <> _rest} = Deps.get_dep(igniter, :six)
+
+    check_exs = igniter.rewrite |> Rewrite.source!(".check.exs") |> Rewrite.Source.get(:content)
+    assert check_exs =~ "--minimum-coverage 100"
+  end
+
+  test "its long docs mention the coverage gate" do
+    assert Install.Docs.long_doc() =~ "six"
+  end
+
+  test "it changes nothing when run a second time on a Phoenix project" do
+    test_project()
+    |> Deps.add_dep({:phoenix, "~> 1.8"})
+    |> apply_igniter!()
+    |> Igniter.compose_task("lxr.install", [])
+    |> apply_igniter!()
+    |> Igniter.compose_task("lxr.install", [])
+    |> assert_unchanged()
+  end
+
   test "it changes nothing when run a second time" do
     test_project()
     |> Igniter.compose_task("lxr.install", [])
