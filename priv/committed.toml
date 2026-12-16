@@ -1,0 +1,28 @@
+# Commit message rules for every LXR project, checked by `mix lxr.commits`
+# with committed (https://github.com/crate-ci/committed).
+#
+# This file is the one place the rules live: change them here, in LXR, and
+# projects pick the change up with their next LXR update. A project that
+# really needs different rules puts its own committed.toml in its root,
+# which replaces this one.
+
+# Conventional commits: `type(scope)!: subject`.
+style = "conventional"
+allowed_types = [
+  "feat", "fix", "perf", "refactor", "docs", "test",
+  "build", "ci", "ops", "style", "chore", "revert",
+]
+
+# Subjects: lowercase ("feat: add x"), imperative, no trailing period.
+subject_capitalized = false
+imperative_subject = true
+subject_not_punctuated = true
+# Counts the `type(scope): ` prefix too, hence more than committed's 50.
+subject_length = 72
+line_length = 72
+
+no_fixup = true
+no_wip = true
+# Allowed, so pull requests can be merged on GitHub. `mix lxr.commits`
+# doesn't check merge commits at all.
+merge_commit = false
