@@ -236,6 +236,15 @@ defmodule Lxr.CommitsTest do
       end
     end
 
+    test "for revisions git doesn't know", %{tmp_dir: dir, committed: committed} do
+      init(dir)
+      commit(dir, "feat: add a thing")
+
+      assert_raise Commits.Error, ~r/could not list the commits nope/, fn ->
+        Commits.lint(dir: dir, committed: committed, revs: ["nope"])
+      end
+    end
+
     test "when committed is missing", %{tmp_dir: dir} do
       init(dir)
       commit(dir, "feat: add a thing")

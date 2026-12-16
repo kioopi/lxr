@@ -13,6 +13,9 @@
     {:six, "mix six --import-cover cover --minimum-coverage 100", deps: [:ex_unit]},
     # Fast gate only (`mix quick`; `mix precommit` excludes it): tests affected
     # by changes since their last run.
-    {:ex_unit_stale, "mix test --stale"}
+    {:ex_unit_stale, "mix test --stale"},
+    # Commit messages are conventional commits (rules: priv/committed.toml).
+    # Everything up to v0.1.0 predates the rule.
+    {:commits, "mix lxr.commits --since v0.1.0"}
   ]
 ]

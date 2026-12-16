@@ -85,7 +85,7 @@ defmodule Lxr.Commits do
   `:since` is unknown, the revisions are invalid or committed is missing.
   """
   @spec lint([option()]) :: {:ok, non_neg_integer()} | {:skip, String.t()} | {:error, [failure()]}
-  def lint(opts \\ []) do
+  def lint(opts) do
     dir = Keyword.get(opts, :dir, File.cwd!())
 
     with :ok <- check_repository(dir),

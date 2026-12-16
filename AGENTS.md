@@ -134,6 +134,10 @@ These are the standards LXR pushes onto other projects. LXR follows them too.
 - **Jujutsu (`jj`)** runs on top of git. The git working copy is often on a
   detached HEAD. This is normal; don't "fix" it with branches or resets.
 - Use `git` only for read-only inspection.
+- Commit messages are [conventional commits](https://www.conventionalcommits.org/)
+  (`feat(scope): add x`; rules in `priv/committed.toml`, explained in
+  `usage-rules.md`). `mix precommit` checks the commits not pushed yet
+  (`mix lxr.commits`); push with `jj push`, which checks them first.
 - Don't commit, describe or push unless asked.
 
 ## Third-party content
