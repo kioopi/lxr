@@ -26,6 +26,51 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
+    @doc """
+    Adds the task `name` to `mise.toml`, as a `[tasks.<name>]` table with
+    `body` as its contents.
+
+    Creates the file if needed. If the file already defines a task called
+    `name`, nothing changes. Names with a `:` are quoted in the table header.
+    """
+    @spec add_task(Igniter.t(), String.t(), String.t()) :: Igniter.t()
+    def add_task(igniter, name, body) do
+      table = "[tasks.#{toml_key(name)}]\n#{String.trim_trailing(body, "\n")}\n"
+
+      Igniter.create_or_update_file(igniter, @path, table, fn source ->
+        content = Rewrite.Source.get(source, :content)
+
+        if has_task?(content, name),
+          do: source,
+          else:
+            Rewrite.Source.update(
+              source,
+              :content,
+              String.trim_trailing(content, "\n") <> "\n\n" <> table
+            )
+      end)
+    end
+
+    @doc "Whether `mise.toml` defines a task called `name`."
+    @spec has_task?(Igniter.t() | String.t(), String.t()) :: boolean()
+    def has_task?(%Igniter{} = igniter, name) do
+      igniter = Igniter.include_existing_file(igniter, @path)
+
+      case Rewrite.source(igniter.rewrite, @path) do
+        {:ok, source} -> has_task?(Rewrite.Source.get(source, :content), name)
+        _ -> false
+      end
+    end
+
+    def has_task?(content, name) when is_binary(content) do
+      header = ~r/^\s*\[tasks\.(?:"#{Regex.escape(name)}"|#{Regex.escape(name)})\]\s*$/m
+      Regex.match?(header, content)
+    end
+
+    defp toml_key(name) do
+      if Regex.match?(~r/^[A-Za-z0-9_-]+$/, name), do: name, else: ~s("#{name}")
+    end
+
     defp pin(content, tool, line) do
       lines = String.split(content, "\n")
 
