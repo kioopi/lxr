@@ -37,9 +37,18 @@ defmodule Mix.Tasks.Lxr.Add.Docs.Docs do
     keep their docs for `h/1` in IEx, but public docs must not reference
     them, or the docs build fails.
 
+    ## doctor
+
+    Installs [doctor](https://hex.pm/packages/doctor), which ex_check runs
+    in the gates, and writes `.doctor.exs`. Doc, moduledoc and spec coverage
+    must be 100%. Projects that depend on Phoenix start with low floors
+    (45% doc, 60% moduledoc, 5% spec coverage overall, no per-module
+    minimum), just under a fresh Phoenix project; raise them in
+    `.doctor.exs` as the generated code gets documented.
+
     ## Re-running
 
-    It is safe to run again: an existing `docs` setting and an existing
+    It is safe to run again: an existing `docs` setting, `.doctor.exs` and
     `:ex_doc` tool in `.check.exs` are kept. If the `docs` setting has no
     `filter_modules`, a notice shows the line to add.
 
@@ -80,7 +89,9 @@ if Code.ensure_loaded?(Igniter) do
 
     @impl Igniter.Mix.Task
     def igniter(igniter) do
-      ex_doc(igniter)
+      igniter
+      |> ex_doc()
+      |> doctor()
     end
 
     defp ex_doc(igniter) do
@@ -160,6 +171,61 @@ if Code.ensure_loaded?(Igniter) do
           #{@filter}
         ]
       end
+      """
+    end
+
+    defp doctor(igniter) do
+      igniter
+      |> Deps.add_dep({:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
+        on_exists: :skip
+      )
+      |> create_unless_exists(".doctor.exs", doctor_config(igniter))
+    end
+
+    # `create_new_file/4` with `on_exists: :skip` still overwrites a file that
+    # exists on disk but wasn't read into the igniter yet.
+    defp create_unless_exists(igniter, path, content) do
+      if Igniter.exists?(igniter, path),
+        do: igniter,
+        else: Igniter.create_new_file(igniter, path, content)
+    end
+
+    # Decision 15: start where a fresh project is. A fresh Phoenix project is
+    # at 50% doc, 64% moduledoc and 10% spec coverage, with several generated
+    # modules at 0%.
+    defp doctor_config(igniter) do
+      if Deps.has_dep?(igniter, :phoenix) do
+        doctor_config(
+          {45, 60, 5, 0, 0},
+          """
+          # Low floors just under a fresh Phoenix project, whose generated code
+          # is only partly documented. Raise them as that code gets documented
+          # or replaced.
+          """
+        )
+      else
+        doctor_config({100, 100, 100, 100, 100}, "")
+      end
+    end
+
+    defp doctor_config({doc, moduledoc, spec, module_doc, module_spec}, comment) do
+      """
+      # Doctor checks documentation coverage as part of `mix precommit`.
+      # Every module needs a moduledoc and every public function a doc.
+      #{comment}%Doctor.Config{
+        ignore_modules: [],
+        ignore_paths: [],
+        min_module_doc_coverage: #{module_doc},
+        min_module_spec_coverage: #{module_spec},
+        min_overall_doc_coverage: #{doc},
+        min_overall_moduledoc_coverage: #{moduledoc},
+        min_overall_spec_coverage: #{spec},
+        exception_moduledoc_required: true,
+        raise: true,
+        reporter: Doctor.Reporters.Full,
+        struct_type_spec_required: true,
+        umbrella: false
+      }
       """
     end
 

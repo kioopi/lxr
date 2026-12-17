@@ -2,6 +2,8 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
   use ExUnit.Case, async: true
   import Igniter.Test
 
+  alias Igniter.Code.Common
+  alias Igniter.Code.Module
   alias Igniter.Project.Deps
   alias Igniter.Project.MixProject
   alias Mix.Tasks.Lxr.Add.Docs
@@ -86,9 +88,9 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
       mix_exs =
         test_project()
         |> Igniter.update_elixir_file("mix.exs", fn zipper ->
-          {:ok, zipper} = Igniter.Code.Module.move_to_defmodule(zipper)
-          {:ok, zipper} = Igniter.Code.Common.move_to_do_block(zipper)
-          {:ok, Igniter.Code.Common.add_code(zipper, ~s(defp docs, do: [main: "Mine"]))}
+          {:ok, zipper} = Module.move_to_defmodule(zipper)
+          {:ok, zipper} = Common.move_to_do_block(zipper)
+          {:ok, Common.add_code(zipper, ~s(defp docs, do: [main: "Mine"]))}
         end)
         |> apply_igniter!()
         |> add_docs()
@@ -109,6 +111,75 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
         |> add_docs()
 
       refute Enum.any?(igniter.notices, &(&1 =~ "filter_modules"))
+    end
+  end
+
+  describe "doctor" do
+    # The keyword list inside `%Doctor.Config{...}`, read without evaluating
+    # it (doctor isn't loaded here).
+    defp doctor_config(igniter) do
+      {:%, _, [_struct, {:%{}, _, fields}]} =
+        igniter |> content(".doctor.exs") |> Code.string_to_quoted!()
+
+      fields
+    end
+
+    defp phoenix_project do
+      test_project() |> Deps.add_dep({:phoenix, "~> 1.8"}) |> apply_igniter!()
+    end
+
+    test "it adds doctor as a dev/test-only dependency" do
+      assert Deps.get_dep(add_docs(test_project()), :doctor) ==
+               {:ok, ~s({:doctor, "~> 0.23", only: [:dev, :test], runtime: false})}
+    end
+
+    test "it requires full doc and spec coverage without Phoenix" do
+      config = doctor_config(add_docs(test_project()))
+
+      for key <- [
+            :min_module_doc_coverage,
+            :min_module_spec_coverage,
+            :min_overall_doc_coverage,
+            :min_overall_moduledoc_coverage,
+            :min_overall_spec_coverage
+          ] do
+        assert config[key] == 100, "#{key} is #{inspect(config[key])}"
+      end
+
+      assert config[:raise] == true
+      assert config[:exception_moduledoc_required] == true
+      assert config[:struct_type_spec_required] == true
+    end
+
+    test "it sets low floors with Phoenix" do
+      igniter = add_docs(phoenix_project())
+      config = doctor_config(igniter)
+
+      assert config[:min_overall_doc_coverage] == 45
+      assert config[:min_overall_moduledoc_coverage] == 60
+      assert config[:min_overall_spec_coverage] == 5
+      assert config[:min_module_doc_coverage] == 0
+      assert config[:min_module_spec_coverage] == 0
+      assert config[:raise] == true
+      assert content(igniter, ".doctor.exs") =~ "Raise"
+    end
+
+    for project <- [:test_project, :phoenix_project] do
+      test "it keeps an existing .doctor.exs (#{project})" do
+        existing = "%Doctor.Config{min_overall_doc_coverage: 80}\n"
+
+        unquote(project)()
+        |> Igniter.create_new_file(".doctor.exs", existing)
+        |> apply_igniter!()
+        |> add_docs()
+        |> assert_unchanged(".doctor.exs")
+      end
+    end
+
+    test "it adds no doctor tool to .check.exs" do
+      names = add_docs(test_project()) |> tools() |> Enum.map(&elem(&1, 0))
+
+      refute :doctor in names
     end
   end
 
