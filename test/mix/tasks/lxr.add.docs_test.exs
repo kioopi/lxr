@@ -183,6 +183,132 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
     end
   end
 
+  describe "the credo check" do
+    @check "{Lxr.Credo.NoModuledocFalse, []}"
+
+    @application """
+    defmodule Test.Application do
+      @moduledoc false
+
+      use Application
+
+      @impl true
+      def start(_type, _args) do
+        Supervisor.start_link([], strategy: :one_for_one, name: Test.Supervisor)
+      end
+    end
+    """
+
+    defp credo_project(files \\ %{}) do
+      test_project(files: files) |> Deps.add_dep({:credo, "~> 1.7"}) |> apply_igniter!()
+    end
+
+    defp credo_checks(igniter) do
+      {%{configs: [config | _rest]}, _binding} = Code.eval_string(content(igniter, ".credo.exs"))
+      config.checks
+    end
+
+    test "it replaces @moduledoc false in the application module" do
+      app = test_project(files: %{"lib/test/application.ex" => @application}) |> add_docs()
+
+      application = content(app, "lib/test/application.ex")
+      refute application =~ "@moduledoc false"
+      assert application =~ ~r/@moduledoc "[^"]+"/
+    end
+
+    test "it leaves other @moduledoc false modules alone" do
+      other = "defmodule Test.Other do\n  @moduledoc false\nend\n"
+
+      test_project(files: %{"lib/test/other.ex" => other})
+      |> add_docs()
+      |> assert_unchanged("lib/test/other.ex")
+    end
+
+    test "it keeps a real application moduledoc" do
+      documented = String.replace(@application, "@moduledoc false", ~s(@moduledoc "Mine."))
+
+      test_project(files: %{"lib/test/application.ex" => documented})
+      |> add_docs()
+      |> assert_unchanged("lib/test/application.ex")
+    end
+
+    test "it says how to enable the check when credo isn't a dependency" do
+      igniter = add_docs(test_project())
+
+      refute Igniter.exists?(igniter, ".credo.exs")
+      assert Enum.any?(igniter.notices, &(&1 =~ "Lxr.Credo.NoModuledocFalse" and &1 =~ "credo"))
+    end
+
+    test "it creates .credo.exs with the check when credo is a dependency" do
+      igniter = add_docs(credo_project())
+
+      assert credo_checks(igniter) == %{extra: [{Lxr.Credo.NoModuledocFalse, []}]}
+      refute Enum.any?(igniter.notices, &(&1 =~ "Lxr.Credo.NoModuledocFalse"))
+    end
+
+    test "it adds the check to an existing checks map" do
+      credo_exs = """
+      %{configs: [%{name: "default", checks: %{enabled: [{Credo.Check.Readability.ModuleDoc, []}]}}]}
+      """
+
+      checks = credo_project(%{".credo.exs" => credo_exs}) |> add_docs() |> credo_checks()
+
+      assert checks.enabled == [{Credo.Check.Readability.ModuleDoc, []}]
+      assert checks.extra == [{Lxr.Credo.NoModuledocFalse, []}]
+    end
+
+    test "it appends the check to an existing extra list" do
+      credo_exs = """
+      %{configs: [%{name: "default", checks: %{extra: [{Credo.Check.Readability.Specs, []}]}}]}
+      """
+
+      checks = credo_project(%{".credo.exs" => credo_exs}) |> add_docs() |> credo_checks()
+
+      assert checks.extra == [
+               {Credo.Check.Readability.Specs, []},
+               {Lxr.Credo.NoModuledocFalse, []}
+             ]
+    end
+
+    test "it doesn't add the check twice" do
+      credo_exs = """
+      %{configs: [%{name: "default", checks: %{enabled: [#{@check}]}}]}
+      """
+
+      credo_project(%{".credo.exs" => credo_exs})
+      |> add_docs()
+      |> assert_unchanged(".credo.exs")
+    end
+
+    test "it keeps a list-form checks config and says what to add" do
+      credo_exs = """
+      %{configs: [%{name: "default", checks: [{Credo.Check.Readability.ModuleDoc, []}]}]}
+      """
+
+      igniter = credo_project(%{".credo.exs" => credo_exs}) |> add_docs()
+
+      assert_unchanged(igniter, ".credo.exs")
+      assert Enum.any?(igniter.notices, &(&1 =~ @check))
+    end
+
+    test "it keeps a config without a checks key and says what to add" do
+      credo_exs = ~s(%{configs: [%{name: "default", strict: true}]}\n)
+
+      igniter = credo_project(%{".credo.exs" => credo_exs}) |> add_docs()
+
+      assert_unchanged(igniter, ".credo.exs")
+      assert Enum.any?(igniter.notices, &(&1 =~ @check))
+    end
+
+    test "it changes nothing when run a second time with credo" do
+      credo_project(%{"lib/test/application.ex" => @application})
+      |> add_docs()
+      |> apply_igniter!()
+      |> add_docs()
+      |> assert_unchanged()
+    end
+  end
+
   test "it changes nothing when run a second time" do
     test_project()
     |> add_docs()

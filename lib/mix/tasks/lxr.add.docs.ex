@@ -46,11 +46,22 @@ defmodule Mix.Tasks.Lxr.Add.Docs.Docs do
     minimum), just under a fresh Phoenix project; raise them in
     `.doctor.exs` as the generated code gets documented.
 
+    ## The credo check
+
+    doctor counts `@moduledoc false` as documented, so the credo check
+    `Lxr.Credo.NoModuledocFalse` forbids it. When credo is a dependency, the
+    check is added to `.credo.exs` (created if missing, on top of credo's
+    defaults). Without credo, a notice says how to get it; this task doesn't
+    install credo. The `@moduledoc false` that Phoenix and `mix new --sup`
+    put in `lib/<app>/application.ex` is replaced with a real moduledoc.
+
     ## Re-running
 
     It is safe to run again: an existing `docs` setting, `.doctor.exs` and
     `:ex_doc` tool in `.check.exs` are kept. If the `docs` setting has no
-    `filter_modules`, a notice shows the line to add.
+    `filter_modules`, a notice shows the line to add. The check is added to
+    `.credo.exs` only once, and only to a `checks` map; for other shapes a
+    notice shows the line to add.
 
     ## Example
 
@@ -69,11 +80,20 @@ if Code.ensure_loaded?(Igniter) do
 
     use Igniter.Mix.Task
 
+    require Igniter.Code.Common
     alias Igniter.Code.Common
     alias Igniter.Code.Function
+    alias Igniter.Code.List, as: CodeList
+    alias Igniter.Code.Map, as: CodeMap
     alias Igniter.Code.Module
+    alias Igniter.Code.Tuple, as: CodeTuple
     alias Igniter.Project.Deps
     alias Igniter.Project.MixProject
+    alias Sourceror.Zipper
+
+    @check "{Lxr.Credo.NoModuledocFalse, []}"
+
+    @application_moduledoc ~s(@moduledoc "The OTP application: starts the supervision tree.")
 
     @filter "filter_modules: fn _module, meta -> not Map.get(meta, :internal, false) end"
 
@@ -92,6 +112,7 @@ if Code.ensure_loaded?(Igniter) do
       igniter
       |> ex_doc()
       |> doctor()
+      |> credo_check()
     end
 
     defp ex_doc(igniter) do
@@ -227,6 +248,130 @@ if Code.ensure_loaded?(Igniter) do
         umbrella: false
       }
       """
+    end
+
+    # doctor counts `@moduledoc false` as documented; the credo check doesn't.
+    defp credo_check(igniter) do
+      igniter
+      |> document_application()
+      |> enable_credo_check()
+    end
+
+    # Phoenix and `mix new --sup` generate the application module with
+    # `@moduledoc false`. Other modules are left for the check to report.
+    defp document_application(igniter) do
+      path = "lib/#{Igniter.Project.Application.app_name(igniter)}/application.ex"
+
+      if Igniter.exists?(igniter, path),
+        do: Igniter.update_elixir_file(igniter, path, &replace_moduledoc_false/1),
+        else: igniter
+    end
+
+    defp replace_moduledoc_false(zipper) do
+      case Zipper.find(zipper, &moduledoc_false?/1) do
+        nil -> {:ok, zipper}
+        found -> {:ok, Common.replace_code(found, @application_moduledoc)}
+      end
+    end
+
+    defp moduledoc_false?({:@, _, [{:moduledoc, _, [{:__block__, _, [false]}]}]}), do: true
+    defp moduledoc_false?(_node), do: false
+
+    defp enable_credo_check(igniter) do
+      cond do
+        not Deps.has_dep?(igniter, :credo) ->
+          Igniter.add_notice(igniter, """
+          credo is not a dependency, so the credo check that forbids
+          `@moduledoc false` (Lxr.Credo.NoModuledocFalse) is not enabled.
+          doctor counts such modules as documented. Install credo (the
+          credo/vibe_kit setup), then run `mix lxr.add.docs` again.
+          """)
+
+        not Igniter.exists?(igniter, ".credo.exs") ->
+          Igniter.create_new_file(igniter, ".credo.exs", """
+          # credo's default checks, plus LXR's.
+          %{
+            configs: [
+              %{
+                name: "default",
+                checks: %{
+                  extra: [
+                    # doctor counts `@moduledoc false` as documented.
+                    #{@check}
+                  ]
+                }
+              }
+            ]
+          }
+          """)
+
+        true ->
+          add_to_credo_exs(igniter)
+      end
+    end
+
+    defp add_to_credo_exs(igniter) do
+      zipper = igniter |> source(".credo.exs") |> Zipper.zip()
+
+      cond do
+        Zipper.find(zipper, &check_alias?/1) ->
+          igniter
+
+        match?({:ok, _checks}, checks_map(zipper)) ->
+          Igniter.update_elixir_file(igniter, ".credo.exs", &add_extra_check/1)
+
+        true ->
+          Igniter.add_notice(igniter, """
+          Kept `.credo.exs`, whose checks aren't a map LXR can extend. To
+          forbid `@moduledoc false`, add this to its checks:
+          `#{@check}`
+          """)
+      end
+    end
+
+    defp add_extra_check(zipper) do
+      check = Sourceror.parse_string!(@check)
+      {:ok, checks} = checks_map(zipper)
+
+      CodeMap.set_map_key(checks, :extra, [check], &CodeList.append_to_list(&1, check))
+    end
+
+    defp check_alias?({:__aliases__, _, [:Lxr, :Credo, :NoModuledocFalse]}), do: true
+    defp check_alias?(_node), do: false
+
+    # The `checks` map of the first config in `.credo.exs`.
+    defp checks_map(zipper) do
+      with {:ok, configs} <- map_value(zipper, :configs),
+           {:ok, config} <- CodeList.move_to_list_item(configs, fn _item -> true end),
+           {:ok, checks} <- map_value(config, :checks),
+           true <- Common.node_matches_pattern?(checks, {:%{}, _, _}) do
+        {:ok, checks}
+      else
+        _other -> :error
+      end
+    end
+
+    defp map_value(zipper, key) do
+      with true <- Common.node_matches_pattern?(zipper, {:%{}, _, _}),
+           %Zipper{} = first <- Zipper.down(zipper),
+           {:ok, pair} <- Common.move_right(first, &key?(&1, key)) do
+        CodeTuple.tuple_elem(pair, 1)
+      else
+        _other -> :error
+      end
+    end
+
+    defp key?(item, key) do
+      CodeTuple.tuple?(item) and
+        match?({:ok, %Zipper{node: {:__block__, _, [^key]}}}, CodeTuple.tuple_elem(item, 0))
+    end
+
+    defp source(igniter, path) do
+      igniter
+      |> Igniter.include_existing_file(path)
+      |> Map.fetch!(:rewrite)
+      |> Rewrite.source!(path)
+      |> Rewrite.Source.get(:quoted)
     end
 
     defp mix_exs(igniter) do
