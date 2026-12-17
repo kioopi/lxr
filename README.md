@@ -135,10 +135,20 @@ Run `mise run lxr --help` for all flags.
   in `mix.exs` and in `--minimum-coverage` in `.check.exs`. An existing
   `test_coverage` or `.check.exs` tool is never changed.
 
+- **A documentation gate.** `mix lxr.quality` also runs `mix lxr.add.docs`:
+  `mix precommit` builds the docs with
+  [ex_doc](https://hex.pm/packages/ex_doc) (`--warnings-as-errors`) and
+  checks doc and spec coverage with [doctor](https://hex.pm/packages/doctor):
+  100%, or low floors in projects that depend on Phoenix (raise them in
+  `.doctor.exs`). Modules tagged `@moduledoc internal: true` are left out of
+  the generated docs. An existing `docs` setting or `.doctor.exs` is never
+  changed.
+
 - **`Lxr.Credo.NoModuledocFalse`**: a credo check that forbids
   `@moduledoc false`. Every module gets a moduledoc, and internal modules are
   excluded from the published docs instead. Doctor doesn't catch this, which
-  is why the check exists.
+  is why the check exists. `mix lxr.add.docs` enables it in projects that
+  use credo.
 
 - **Conventional commits.** `mix lxr.install` adds `mix lxr.commits` to
   `mix precommit` and pins [committed](https://github.com/crate-ci/committed)

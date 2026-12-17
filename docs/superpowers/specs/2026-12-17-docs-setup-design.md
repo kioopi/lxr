@@ -55,12 +55,16 @@ installs into.
 
   | fresh project | doc coverage | moduledoc coverage | spec coverage |
   |---|---|---|---|
-  | plain | 100% | 100% | 0% (no functions need specs) |
+  | plain | 100% | 100% | 0% (`hello/0` has a doc but no spec) |
   | Phoenix | 50.0% | 64.3% | 10.0% |
 
   On Phoenix several generated modules are at 0% doc coverage
   (`<App>Web`, `ErrorHTML`, `ErrorJSON`, `PageController`), so the
   per-module threshold has to be 0.
+- (Found by e2e after approval.) The task adds `@spec hello() :: :world` to
+  the unchanged `hello/0` that `mix new` generates, so plain projects can
+  start at 100% spec coverage. A `hello/0` with a spec or another body is
+  left alone.
 - Phoenix (and `mix new --sup`) generate `@moduledoc false` only in
   `lib/<app>/application.ex`.
 

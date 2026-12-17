@@ -35,9 +35,12 @@ defmodule Lxr.E2E.AssertProject do
         expect_tools(),
         expect_committed_pin(),
         expect_dep(config[:deps], :usage_rules),
-        expect_dep(config[:deps], :six)
+        expect_dep(config[:deps], :six),
+        expect_dep(config[:deps], :ex_doc),
+        expect_dep(config[:deps], :doctor)
       ] ++
         expect_six(config, variant) ++
+        expect_docs(config, variant) ++
         expect_usage_rules(config[:usage_rules], variant) ++
         if(extra == ["release"], do: expect_release_task(), else: [])
 
@@ -109,6 +112,45 @@ defmodule Lxr.E2E.AssertProject do
         {:ex_unit, "mix six --minimum-coverage #{n}", retry: "mix six --minimum-coverage #{n}"} in tools,
         ".check.exs runs the tests through six with a #{n}% minimum",
         tools
+      )
+    ]
+  end
+
+  # The documentation gate from `mix lxr.add.docs`: docs built with
+  # warnings as errors, internal modules filtered out, and doctor at 100%
+  # (low floors with Phoenix).
+  defp expect_docs(config, variant) do
+    docs = config[:docs] || []
+    doctor = if File.exists?(".doctor.exs"), do: File.read!(".doctor.exs"), else: ""
+
+    floors =
+      if variant == "phx",
+        do: [
+          min_overall_doc_coverage: 45,
+          min_overall_moduledoc_coverage: 60,
+          min_overall_spec_coverage: 5
+        ],
+        else: [
+          min_overall_doc_coverage: 100,
+          min_overall_moduledoc_coverage: 100,
+          min_overall_spec_coverage: 100
+        ]
+
+    [
+      expect(
+        is_function(docs[:filter_modules], 2) and docs[:main] == "readme",
+        "docs/0 has README as main page and the internal-module filter",
+        docs
+      ),
+      expect(
+        {:ex_doc, "mix docs --warnings-as-errors"} in check_tools(),
+        ".check.exs builds the docs with warnings as errors",
+        check_tools()
+      ),
+      expect(
+        Enum.all?(floors, fn {key, n} -> doctor =~ "#{key}: #{n}," end),
+        ".doctor.exs has the thresholds #{inspect(floors)}",
+        doctor
       )
     ]
   end

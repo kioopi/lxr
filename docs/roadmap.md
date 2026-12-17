@@ -316,7 +316,7 @@ LXR's own `.check.exs` is the reference.
   - On a fresh Phoenix project only `CoreComponents.input/1` fails the
     default `--max-score 30` (score 156). Add ex_crap once the fix is
     released and daisy_ui_components replaces `CoreComponents`.
-- [ ] **docs** (`mix lxr.add.docs`, run by `lxr.quality`; design:
+- [x] **docs** (`mix lxr.add.docs`, run by `lxr.quality`; design:
       `docs/superpowers/specs/2026-12-17-docs-setup-design.md`): one task
       for ex_doc, doctor and the `Lxr.Credo.NoModuledocFalse` check. Apps
       get it too (docs built and used internally).

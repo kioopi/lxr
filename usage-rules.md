@@ -2,6 +2,28 @@
 
 Rules for projects set up with LXR.
 
+## Documentation
+
+Every module has a `@moduledoc`, and every public function has a `@doc`
+and a `@spec`. `mix precommit` checks this (doctor), and builds the docs
+with warnings as errors.
+
+- Never use `@moduledoc false`. A credo check forbids it, since doctor
+  counts it as documented.
+- Internal modules (not public API) keep a real moduledoc and are tagged
+  `@moduledoc internal: true`. The `filter_modules` in `docs/0` leaves them
+  out of the generated docs; `h/1` in IEx still shows them.
+- Public docs don't reference internal modules in backticks. ex_doc warns
+  about references to filtered modules, which fails the gate. Describe the
+  internal module in words, or make it public.
+
+```elixir
+defmodule MyApp.Parser.Tokens do
+  @moduledoc "Splits input into tokens for `MyApp.Parser`."
+  @moduledoc internal: true
+end
+```
+
 ## Commit messages
 
 Commit messages are [conventional commits](https://www.conventionalcommits.org/).

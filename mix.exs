@@ -68,7 +68,10 @@ defmodule Lxr.MixProject do
     [
       main: "readme",
       source_ref: "v#{@version}",
-      extras: ["README.md", "docs/roadmap.md", "docs/vision.md"]
+      extras: ["README.md", "docs/roadmap.md", "docs/vision.md"],
+      # Modules tagged `@moduledoc internal: true` keep their docs for IEx
+      # but are left out of the generated docs.
+      filter_modules: fn _module, meta -> not Map.get(meta, :internal, false) end
     ]
   end
 end
