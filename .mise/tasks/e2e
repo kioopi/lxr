@@ -157,6 +157,23 @@ for variant in "${variants[@]}"; do
     release_check=(release)
   fi
 
+  # The credo half of lxr.add.docs, in one variant only. Fresh projects have
+  # no credo, so add it and run the task again (a re-run on an installed
+  # project), then check that credo really runs LXR's check.
+  if [ "$variant" = plain ]; then
+    step "Adding credo and enabling LXR's credo check"
+    mix igniter.install credo --yes --yes-to-deps
+    mix lxr.add.docs --yes
+    check ".credo.exs enables Lxr.Credo.NoModuledocFalse" grep -q "Lxr.Credo.NoModuledocFalse" .credo.exs
+
+    step "Checking that credo reports @moduledoc false"
+    printf 'defmodule Probe do\n  @moduledoc false\nend\n' > lib/probe.ex
+    probe="$(mix credo lib/probe.ex 2>&1 || true)"
+    rm lib/probe.ex
+    check "credo reports the probe module" grep -q "Modules need a moduledoc" <<<"$probe" ||
+      { echo "$probe" >&2; exit 1; }
+  fi
+
   step "Checking the configuration lxr.install generated"
   # The bootstrap variant creates a plain project, so it gets plain's checks.
   mix run --no-start "$assertions" "${variant/bootstrap/plain}" "${release_check[@]}"
