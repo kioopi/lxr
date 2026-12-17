@@ -101,6 +101,37 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
       refute mix_exs =~ "defp docs do"
     end
 
+    test "a comment mentioning filter_modules doesn't count as a filter" do
+      igniter =
+        test_project()
+        |> MixProject.update(:project, [:docs], fn _ -> {:ok, {:code, ~s([main: "Foo"])}} end)
+        |> apply_igniter!()
+        |> Igniter.update_elixir_file("mix.exs", fn zipper ->
+          {:ok, zipper} = Module.move_to_defmodule(zipper)
+          {:ok, zipper} = Common.move_to_do_block(zipper)
+          {:ok, Common.add_code(zipper, "# TODO: add filter_modules\ndefp unused, do: :ok")}
+        end)
+        |> apply_igniter!()
+        |> add_docs()
+
+      assert Enum.any?(igniter.notices, &(&1 =~ "filter_modules"))
+    end
+
+    test "it finds a filter in a private docs/0" do
+      igniter =
+        test_project()
+        |> MixProject.update(:project, [:docs], fn _ -> {:ok, {:code, "docs()"}} end)
+        |> Igniter.update_elixir_file("mix.exs", fn zipper ->
+          {:ok, zipper} = Module.move_to_defmodule(zipper)
+          {:ok, zipper} = Common.move_to_do_block(zipper)
+          {:ok, Common.add_code(zipper, "defp docs, do: [filter_modules: ~r/Test/]")}
+        end)
+        |> apply_igniter!()
+        |> add_docs()
+
+      refute Enum.any?(igniter.notices, &(&1 =~ "filter_modules"))
+    end
+
     test "it says nothing about an existing docs key that filters modules" do
       igniter =
         test_project()
@@ -371,6 +402,40 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
 
       assert_unchanged(igniter, ".credo.exs")
       assert Enum.any?(igniter.notices, &(&1 =~ @check))
+    end
+
+    test "it adds the check to the config named default" do
+      credo_exs = """
+      %{
+        configs: [
+          %{name: "ci", checks: %{enabled: [{Credo.Check.Readability.Specs, []}]}},
+          %{name: "default", checks: %{enabled: [{Credo.Check.Readability.ModuleDoc, []}]}}
+        ]
+      }
+      """
+
+      igniter = credo_project(%{".credo.exs" => credo_exs}) |> add_docs()
+      {%{configs: [ci, default]}, _binding} = Code.eval_string(content(igniter, ".credo.exs"))
+
+      assert ci.checks.enabled == [{Credo.Check.Readability.Specs, []}]
+
+      assert default.checks.enabled == [
+               {Credo.Check.Readability.ModuleDoc, []},
+               {Lxr.Credo.NoModuledocFalse, []}
+             ]
+    end
+
+    test "it adds the check to the first config when none is named default" do
+      credo_exs = """
+      %{configs: [%{name: "mine", checks: %{enabled: [{Credo.Check.Readability.Specs, []}]}}]}
+      """
+
+      checks = credo_project(%{".credo.exs" => credo_exs}) |> add_docs() |> credo_checks()
+
+      assert checks.enabled == [
+               {Credo.Check.Readability.Specs, []},
+               {Lxr.Credo.NoModuledocFalse, []}
+             ]
     end
 
     test "it keeps an enabled list built by code and says what to add" do

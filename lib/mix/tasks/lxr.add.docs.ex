@@ -147,9 +147,9 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp filter_notice(igniter) do
-      source = igniter |> Igniter.include_existing_file("mix.exs") |> mix_exs_content()
-
-      if source =~ "filter_modules" do
+      # A `filter_modules:` key anywhere in mix.exs, e.g. in a private
+      # docs/0. Comments aren't part of the AST, so they don't count.
+      if Zipper.find(mix_exs(igniter), &filter_key?/1) do
         igniter
       else
         Igniter.add_notice(igniter, """
@@ -159,6 +159,9 @@ if Code.ensure_loaded?(Igniter) do
         """)
       end
     end
+
+    defp filter_key?({{:__block__, _, [:filter_modules]}, _value}), do: true
+    defp filter_key?(_node), do: false
 
     defp add_docs_function(igniter) do
       code = docs_function(igniter)
@@ -386,11 +389,12 @@ if Code.ensure_loaded?(Igniter) do
     defp check_alias?({:__aliases__, _, [:Lxr, :Credo, :NoModuledocFalse]}), do: true
     defp check_alias?(_node), do: false
 
-    # The `checks` map of the first config in `.credo.exs`, if LXR can
+    # The `checks` map of the config credo uses by default (named
+    # "default", or else the first one) in `.credo.exs`, if LXR can
     # extend it: a map literal whose `enabled`, if present, is a list literal.
     defp checks_map(zipper) do
       with {:ok, configs} <- map_value(zipper, :configs),
-           {:ok, config} <- CodeList.move_to_list_item(configs, fn _item -> true end),
+           {:ok, config} <- default_config(configs),
            {:ok, checks} <- map_value(config, :checks),
            true <- Common.node_matches_pattern?(checks, {:%{}, _, _}),
            true <- enabled_list?(checks) do
@@ -398,6 +402,16 @@ if Code.ensure_loaded?(Igniter) do
       else
         _other -> :error
       end
+    end
+
+    defp default_config(configs) do
+      with :error <- CodeList.move_to_list_item(configs, &default_name?/1) do
+        CodeList.move_to_list_item(configs, fn _item -> true end)
+      end
+    end
+
+    defp default_name?(config) do
+      match?({:ok, %Zipper{node: {:__block__, _, ["default"]}}}, map_value(config, :name))
     end
 
     defp enabled_list?(checks) do
@@ -437,10 +451,6 @@ if Code.ensure_loaded?(Igniter) do
       |> Rewrite.source!("mix.exs")
       |> Rewrite.Source.get(:quoted)
       |> Sourceror.Zipper.zip()
-    end
-
-    defp mix_exs_content(igniter) do
-      igniter.rewrite |> Rewrite.source!("mix.exs") |> Rewrite.Source.get(:content)
     end
   end
 else
