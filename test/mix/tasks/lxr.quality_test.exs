@@ -17,6 +17,12 @@ defmodule Mix.Tasks.Lxr.QualityTest do
     assert {:ok, "{:ex_doc" <> _rest} = Deps.get_dep(igniter, :ex_doc)
   end
 
+  test "it sets up the sobelow gate" do
+    igniter = Igniter.compose_task(test_project(), "lxr.quality", [])
+
+    assert {:ok, "{:sobelow" <> _rest} = Deps.get_dep(igniter, :sobelow)
+  end
+
   test "it changes nothing when run a second time" do
     test_project()
     |> Igniter.compose_task("lxr.quality", [])

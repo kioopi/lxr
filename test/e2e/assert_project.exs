@@ -37,10 +37,12 @@ defmodule Lxr.E2E.AssertProject do
         expect_dep(config[:deps], :usage_rules),
         expect_dep(config[:deps], :six),
         expect_dep(config[:deps], :ex_doc),
-        expect_dep(config[:deps], :doctor)
+        expect_dep(config[:deps], :doctor),
+        expect_dep(config[:deps], :sobelow)
       ] ++
         expect_six(config, variant) ++
         expect_docs(config, variant) ++
+        expect_sobelow(config, variant) ++
         expect_usage_rules(config[:usage_rules], variant) ++
         if(extra == ["release"], do: expect_release_task(), else: [])
 
@@ -153,6 +155,33 @@ defmodule Lxr.E2E.AssertProject do
         doctor
       )
     ]
+  end
+
+  # The security gate from `mix lxr.add.sobelow`: no router without Phoenix,
+  # the CSP check skipped on Phoenix's browser pipeline.
+  defp expect_sobelow(config, variant) do
+    tool = {:sobelow, "mix sobelow --exit --skip --private"}
+
+    setup =
+      if variant == "phx" do
+        router = "lib/#{config[:app]}_web/router.ex"
+        content = if File.exists?(router), do: File.read!(router), else: ""
+
+        expect(
+          content =~ ~s(# sobelow_skip ["Config.CSP"]),
+          "the router skips sobelow's CSP check",
+          content
+        )
+      else
+        conf =
+          if File.exists?(".sobelow-conf"),
+            do: elem(Code.eval_file(".sobelow-conf"), 0),
+            else: nil
+
+        expect(conf == [router: :none], ".sobelow-conf sets router: :none", conf)
+      end
+
+    [expect(tool in check_tools(), ".check.exs runs sobelow", check_tools()), setup]
   end
 
   defp check_tools do
