@@ -28,6 +28,8 @@ defmodule Mix.Tasks.Lxr.Quality.Docs do
     `mix lxr.install` runs it. Currently:
 
       * `mix lxr.add.six`: a test coverage gate
+      * `mix lxr.add.docs`: the documentation gate (ex_doc, doctor and a
+        credo check)
 
     It is safe to run again; see each task for what it keeps.
 
@@ -55,13 +57,15 @@ if Code.ensure_loaded?(Igniter) do
         example: __MODULE__.Docs.example(),
         only: [:dev, :test],
         dep_opts: [runtime: false],
-        composes: ["lxr.add.six"]
+        composes: ["lxr.add.six", "lxr.add.docs"]
       }
     end
 
     @impl Igniter.Mix.Task
     def igniter(igniter) do
-      Igniter.compose_task(igniter, "lxr.add.six", [])
+      igniter
+      |> Igniter.compose_task("lxr.add.six", [])
+      |> Igniter.compose_task("lxr.add.docs", [])
     end
   end
 else
