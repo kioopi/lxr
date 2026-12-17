@@ -250,6 +250,9 @@ if Code.ensure_loaded?(Igniter) do
     # are top-level once installed, but not fetched yet when this runs.
     defp resolvable?(_igniter, {pkg, _sub}) when pkg in ["usage_rules", "lxr"], do: true
 
+    # Package names come from the project's own usage_rules config, at dev
+    # time; there are only ever a handful of them.
+    # sobelow_skip ["DOS.StringToAtom"]
     defp resolvable?(igniter, {pkg, sub}) do
       file = if sub, do: "deps/#{pkg}/usage-rules/#{sub}.md", else: "deps/#{pkg}/usage-rules.md"
       Deps.has_dep?(igniter, String.to_atom(pkg)) and Igniter.exists?(igniter, file)

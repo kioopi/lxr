@@ -48,6 +48,7 @@ defmodule Lxr.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.20", only: [:dev, :test], runtime: false},
       {:six, "~> 0.4", only: [:dev, :test], runtime: false},
       {:ex_check, "~> 0.17", only: [:dev, :test], runtime: false}
     ]

@@ -64,7 +64,8 @@ tests affected by your changes).
 **Run `mix precommit` when you are done with a change and fix everything it
 reports.** It runs `mix check` (ex_check, tools in `.check.exs`, in parallel):
 compile warnings, formatting, 100% test coverage (six), credo, doc and spec
-coverage (doctor), ex_doc warnings, dialyzer, `hex.audit` and unused deps.
+coverage (doctor), ex_doc warnings, dialyzer, security checks (sobelow),
+`hex.audit` and unused deps.
 `mix precommit --retry` reruns only what failed; `--format agent` prints
 compact output for agents. `mix ci` is the same as `mix precommit`.
 

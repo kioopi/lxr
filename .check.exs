@@ -17,6 +17,9 @@
     {:ex_unit_stale, "mix test --stale"},
     # Commit messages are conventional commits (rules: priv/committed.toml).
     # Everything up to v0.1.0 predates the rule.
-    {:commits, "mix lxr.commits --since v0.1.0"}
+    {:commits, "mix lxr.commits --since v0.1.0"},
+    # Security checks; accepted findings carry a `# sobelow_skip` comment
+    # with a reason. --private skips the online version check.
+    {:sobelow, "mix sobelow --exit --skip --private"}
   ]
 ]

@@ -188,6 +188,9 @@ defmodule Lxr.Commits do
             "#{name} is not installed; run `mise install` (LXR projects pin it in mise.toml)"
   end
 
+  # `committed` is an executable found on the PATH and the arguments are a
+  # list, so no shell interprets them.
+  # sobelow_skip ["CI.System"]
   defp check(commit, committed, config, dir) do
     case System.cmd(committed, ["--config", config, commit.sha], cd: dir, stderr_to_stdout: true) do
       {_out, 0} -> []

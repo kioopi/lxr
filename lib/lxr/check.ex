@@ -136,6 +136,8 @@ if Code.ensure_loaded?(Igniter) do
       |> then(&{:ok, &1})
     end
 
+    # Evaluates only what `Macro.quoted_literal?/1` accepts: no calls, no code.
+    # sobelow_skip ["RCE.CodeModule"]
     defp literal_tool(node) do
       ast = node |> Sourceror.to_string() |> Code.string_to_quoted!()
 

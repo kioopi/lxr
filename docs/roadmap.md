@@ -287,7 +287,8 @@ Tools in `.check.exs` (curated ones in parentheses only need their package
 or a tweaked command):
 `{:ex_unit, "mix six --minimum-coverage 100", retry: "mix six --minimum-coverage 100"}`,
 `{:crap, "mix crap", …}`, `{:credo, "mix credo --strict"}`,
-(doctor), `{:ex_doc, "mix docs --warnings-as-errors"}`, (sobelow), (dialyzer),
+(doctor), `{:ex_doc, "mix docs --warnings-as-errors"}`,
+`{:sobelow, "mix sobelow --exit --skip --private"}`, (dialyzer),
 `{:ex_dna, …}`, `{:reach, "mix reach.check --arch --smells"}`.
 LXR's own `.check.exs` is the reference.
 
@@ -333,8 +334,18 @@ LXR's own `.check.exs` is the reference.
     enabled where credo is a dependency; otherwise a notice points to the
     credo/vibe_kit task. The `@moduledoc false` in Phoenix's
     `application.ex` is replaced with a real moduledoc.
-- [ ] **sobelow** (repo moved to `sobelow/sobelow`): `--skip --exit`.
-      Non-Phoenix projects get a `.sobelow-conf` with `router: :none`.
+- [x] **sobelow** (`mix lxr.add.sobelow`, run by `lxr.quality`; design:
+      `docs/superpowers/specs/2026-12-17-sobelow-setup-design.md`; repo
+      moved to `sobelow/sobelow`): every project kind, libraries included.
+  - Gate tool `mix sobelow --exit --skip --private`: every confidence level
+    fails; accepted findings get a `# sobelow_skip` comment with a reason
+    (no `ignore:` list); `--private` keeps the gate off the network.
+  - Projects without Phoenix get a `.sobelow-conf` with `router: :none`.
+  - A fresh Phoenix 1.8 project fails only on `Config.CSP` (no
+    Content-Security-Policy), so each router's `:browser` pipeline gets a
+    `# sobelow_skip ["Config.CSP"]` comment until a real CSP replaces it
+    (Phase 4).
+  - LXR runs it too, with three skipped low-confidence findings.
 - [ ] Every task updates config safely when re-run and has `Igniter.Test`
       tests.
 
@@ -399,6 +410,9 @@ be deleted.
 - [ ] `lxr.gen.reach`: a layered `.reach.exs` (runtime → web → domain) built
       from the app name, based on frmn_play.
 - [ ] The usage_rules skill build for `phoenix-framework`.
+- [ ] A real Content-Security-Policy for the `:browser` pipeline (an Igniter
+      task, name open), with a nonce or hash for the root layout's inline
+      theme script. It removes `lxr.add.sobelow`'s `Config.CSP` skip comment.
 
 ### Phase 5: Experimental tools (opt-in)
 - [ ] **argus** (hex package **`argus_beam`**): needs Elixir 1.19 / OTP 28.

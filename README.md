@@ -144,6 +144,16 @@ Run `mise run lxr --help` for all flags.
   the generated docs. An existing `docs` setting or `.doctor.exs` is never
   changed.
 
+- **A security gate with [sobelow](https://hex.pm/packages/sobelow).**
+  `mix lxr.quality` also runs `mix lxr.add.sobelow`: `mix precommit` runs
+  `mix sobelow --exit --skip --private`, and every finding fails it. A
+  finding you accept gets a `# sobelow_skip ["<Check>"]` comment above the
+  function, with a comment saying why it is safe. Projects without Phoenix
+  get a `.sobelow-conf` with `router: :none`. In Phoenix projects each
+  pipeline with `put_secure_browser_headers` but no Content-Security-Policy
+  (`:browser` in a fresh project) gets a skip comment until a real one is
+  set. An existing `.sobelow-conf` or `.check.exs` tool is never changed.
+
 - **`Lxr.Credo.NoModuledocFalse`**: a credo check that forbids
   `@moduledoc false`. Every module gets a moduledoc, and internal modules are
   excluded from the published docs instead. Doctor doesn't catch this, which
