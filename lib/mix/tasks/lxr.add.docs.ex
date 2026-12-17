@@ -62,8 +62,9 @@ defmodule Mix.Tasks.Lxr.Add.Docs.Docs do
     It is safe to run again: an existing `docs` setting, `.doctor.exs` and
     `:ex_doc` tool in `.check.exs` are kept. If the `docs` setting has no
     `filter_modules`, a notice shows the line to add. The check is added to
-    `.credo.exs` only once, and only to a `checks` map; for other shapes a
-    notice shows the line to add.
+    `.credo.exs` only once, and only to a `checks` map: to its `enabled`
+    list if it has one (credo ignores `extra` next to `enabled`), otherwise
+    to `extra`. For other shapes a notice shows the line to add.
 
     ## Example
 
@@ -220,7 +221,7 @@ if Code.ensure_loaded?(Igniter) do
     defp add_hello_spec(zipper) do
       with nil <- Zipper.find(zipper, &hello_spec?/1),
            %Zipper{} = hello <- Zipper.find(zipper, &generated_hello?/1) do
-        {:ok, Zipper.insert_left(hello, Sourceror.parse_string!("@spec hello() :: :world"))}
+        {:ok, Common.add_code(hello, "@spec hello() :: :world", placement: :before)}
       else
         _spec_or_no_hello -> {:ok, zipper}
       end
@@ -301,10 +302,14 @@ if Code.ensure_loaded?(Igniter) do
         else: igniter
     end
 
+    # Only the application module's own moduledoc, not a nested module's.
     defp replace_moduledoc_false(zipper) do
-      case Zipper.find(zipper, &moduledoc_false?/1) do
-        nil -> {:ok, zipper}
-        found -> {:ok, Common.replace_code(found, @application_moduledoc)}
+      with {:ok, module} <- Module.move_to_defmodule(zipper),
+           {:ok, body} <- Common.move_to_do_block(module),
+           {:ok, found} <- Common.move_right(body, &moduledoc_false?(&1.node)) do
+        {:ok, Common.replace_code(found, @application_moduledoc)}
+      else
+        _none -> {:ok, zipper}
       end
     end
 
@@ -363,25 +368,42 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
+    # credo ignores `extra:` next to `enabled:` (the shape `mix credo
+    # gen.config` writes), so the check joins `enabled` when there is one.
     defp add_extra_check(zipper) do
       check = Sourceror.parse_string!(@check)
       {:ok, checks} = checks_map(zipper)
 
-      CodeMap.set_map_key(checks, :extra, [check], &CodeList.append_to_list(&1, check))
+      case map_value(checks, :enabled) do
+        {:ok, enabled} ->
+          CodeList.append_to_list(enabled, check)
+
+        :error ->
+          CodeMap.set_map_key(checks, :extra, [check], &CodeList.append_to_list(&1, check))
+      end
     end
 
     defp check_alias?({:__aliases__, _, [:Lxr, :Credo, :NoModuledocFalse]}), do: true
     defp check_alias?(_node), do: false
 
-    # The `checks` map of the first config in `.credo.exs`.
+    # The `checks` map of the first config in `.credo.exs`, if LXR can
+    # extend it: a map literal whose `enabled`, if present, is a list literal.
     defp checks_map(zipper) do
       with {:ok, configs} <- map_value(zipper, :configs),
            {:ok, config} <- CodeList.move_to_list_item(configs, fn _item -> true end),
            {:ok, checks} <- map_value(config, :checks),
-           true <- Common.node_matches_pattern?(checks, {:%{}, _, _}) do
+           true <- Common.node_matches_pattern?(checks, {:%{}, _, _}),
+           true <- enabled_list?(checks) do
         {:ok, checks}
       else
         _other -> :error
+      end
+    end
+
+    defp enabled_list?(checks) do
+      case map_value(checks, :enabled) do
+        {:ok, enabled} -> CodeList.list?(enabled)
+        :error -> true
       end
     end
 

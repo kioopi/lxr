@@ -184,6 +184,14 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
       assert lib =~ "@spec hello() :: :world\n  def hello do"
     end
 
+    test "it adds the spec when hello/0 is the only expression in the module" do
+      lib = "defmodule Test do\n  def hello do\n    :world\n  end\nend\n"
+
+      igniter = test_project(files: %{"lib/test.ex" => lib}) |> add_docs()
+
+      assert content(igniter, "lib/test.ex") =~ "@spec hello() :: :world\n  def hello do"
+    end
+
     test "it keeps a hello/0 that has a spec" do
       lib =
         "defmodule Test do\n  @moduledoc \"Test.\"\n\n  @doc \"Hi.\"\n  @spec hello() :: atom()\n  def hello do\n    :world\n  end\nend\n"
@@ -258,6 +266,19 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
       |> assert_unchanged("lib/test/other.ex")
     end
 
+    test "it leaves @moduledoc false in a module nested in the application" do
+      nested =
+        String.replace(
+          @application,
+          "  @moduledoc false\n",
+          ~s(  @moduledoc "Mine."\n\n  defmodule Inner do\n    @moduledoc false\n  end\n)
+        )
+
+      test_project(files: %{"lib/test/application.ex" => nested})
+      |> add_docs()
+      |> assert_unchanged("lib/test/application.ex")
+    end
+
     test "it keeps a real application moduledoc" do
       documented = String.replace(@application, "@moduledoc false", ~s(@moduledoc "Mine."))
 
@@ -277,18 +298,45 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
       igniter = add_docs(credo_project())
 
       assert credo_checks(igniter) == %{extra: [{Lxr.Credo.NoModuledocFalse, []}]}
+      assert credo_runs?(credo_checks(igniter), Lxr.Credo.NoModuledocFalse)
       refute Enum.any?(igniter.notices, &(&1 =~ "Lxr.Credo.NoModuledocFalse"))
     end
 
-    test "it adds the check to an existing checks map" do
+    # What credo runs: its defaults merged with the project's checks.
+    defp credo_runs?(checks, check) do
+      base = %Credo.ConfigFile{checks: %{enabled: [{Credo.Check.Readability.Specs, []}]}}
+      merged = Credo.ConfigFile.merge_checks(base, %Credo.ConfigFile{checks: checks})
+
+      Keyword.has_key?(merged.enabled, check)
+    end
+
+    # `mix credo gen.config` writes `enabled:`, and credo ignores `extra:`
+    # next to it.
+    test "it adds the check to an existing enabled list" do
       credo_exs = """
-      %{configs: [%{name: "default", checks: %{enabled: [{Credo.Check.Readability.ModuleDoc, []}]}}]}
+      %{configs: [%{name: "default", checks: %{enabled: [{Credo.Check.Readability.ModuleDoc, []}], disabled: []}}]}
       """
 
       checks = credo_project(%{".credo.exs" => credo_exs}) |> add_docs() |> credo_checks()
 
-      assert checks.enabled == [{Credo.Check.Readability.ModuleDoc, []}]
+      assert checks.enabled == [
+               {Credo.Check.Readability.ModuleDoc, []},
+               {Lxr.Credo.NoModuledocFalse, []}
+             ]
+
+      refute Map.has_key?(checks, :extra)
+      assert credo_runs?(checks, Lxr.Credo.NoModuledocFalse)
+    end
+
+    test "it adds the check to extra when the checks map has no enabled list" do
+      credo_exs = """
+      %{configs: [%{name: "default", checks: %{disabled: [{Credo.Check.Readability.Specs, []}]}}]}
+      """
+
+      checks = credo_project(%{".credo.exs" => credo_exs}) |> add_docs() |> credo_checks()
+
       assert checks.extra == [{Lxr.Credo.NoModuledocFalse, []}]
+      assert credo_runs?(checks, Lxr.Credo.NoModuledocFalse)
     end
 
     test "it appends the check to an existing extra list" do
@@ -317,6 +365,17 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
     test "it keeps a list-form checks config and says what to add" do
       credo_exs = """
       %{configs: [%{name: "default", checks: [{Credo.Check.Readability.ModuleDoc, []}]}]}
+      """
+
+      igniter = credo_project(%{".credo.exs" => credo_exs}) |> add_docs()
+
+      assert_unchanged(igniter, ".credo.exs")
+      assert Enum.any?(igniter.notices, &(&1 =~ @check))
+    end
+
+    test "it keeps an enabled list built by code and says what to add" do
+      credo_exs = """
+      %{configs: [%{name: "default", checks: %{enabled: Enum.reverse([])}}]}
       """
 
       igniter = credo_project(%{".credo.exs" => credo_exs}) |> add_docs()

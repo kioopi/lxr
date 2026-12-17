@@ -130,7 +130,9 @@ installs into.
   - no `.credo.exs`: create a minimal one that adds the check on top of
     credo's defaults (`checks: %{extra: [{Lxr.Credo.NoModuledocFalse, []}]}`)
   - `.credo.exs` with a `checks` map that doesn't mention the check: add it
-    to `extra`
+    to `enabled` if the map has that list (the shape `mix credo gen.config`
+    writes; credo ignores `extra` next to `enabled`), otherwise to `extra`
+    (found in the final review)
   - any other shape (list-form `checks`, code that isn't a literal): keep
     the file, and a notice shows the line to add
 - credo is not a dependency: a notice says the check isn't enabled and how
