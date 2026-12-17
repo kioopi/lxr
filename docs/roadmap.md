@@ -316,25 +316,23 @@ LXR's own `.check.exs` is the reference.
   - On a fresh Phoenix project only `CoreComponents.input/1` fails the
     default `--max-score 30` (score 156). Add ex_crap once the fix is
     released and daisy_ui_components replaces `CoreComponents`.
-- [ ] **ex_doc**: generalise `docs/0` from ssg.
-  - Needs `only: [:dev, :test]` so precommit can run docs.
-  - Internal modules keep their moduledocs but are filtered out of the
-    published docs. Preferred: tag them `@moduledoc internal: true` and filter
-    on that metadata in `filter_modules/2`, instead of a hard-coded list.
-    *Check that ex_doc passes the metadata through.*
-- [ ] **doctor** (akoutmos/doctor, MIT, hex `~> 0.23`): generate `.doctor.exs`.
-  - Its README says `only: :dev`. We need `[:dev, :test]` because precommit
-    runs in `:test`.
-  - Thresholds for "every public function and module has docs":
-    `min_module_doc_coverage: 100`, `min_overall_doc_coverage: 100`,
-    `min_overall_moduledoc_coverage: 100`, `raise: true`.
-  - **Confirmed (doctor 0.23):** doctor counts `@moduledoc false` as having a
-    moduledoc, so those modules escape the rule. LXR ships the credo check
-    `Lxr.Credo.NoModuledocFalse` for this; `lxr.add.docs` enables it.
-  - Phoenix generates `lib/<app>/application.ex` with `@moduledoc false`.
-    `lxr.add.docs` must replace that with a real moduledoc, or the check
-    fails on a fresh Phoenix project.
-  - **Open:** spec coverage threshold (doctor's default is 0).
+- [ ] **docs** (`mix lxr.add.docs`, run by `lxr.quality`; design:
+      `docs/superpowers/specs/2026-12-17-docs-setup-design.md`): one task
+      for ex_doc, doctor and the `Lxr.Credo.NoModuledocFalse` check. Apps
+      get it too (docs built and used internally).
+  - ex_doc: `docs/0` (`main: "readme"`, extras, `filter_modules` dropping
+    modules tagged `@moduledoc internal: true`; ex_doc passes the
+    metadata through, confirmed 2026-12-17) and the gate tool
+    `mix docs --warnings-as-errors`. References from public docs to
+    internal modules warn and fail the gate, on purpose.
+  - doctor (`~> 0.23`): `.doctor.exs` with 100% everywhere (specs too) in
+    plain projects; low floors on Phoenix (decision 15; a fresh project is
+    at 50% doc, 64% moduledoc, 10% spec coverage). No edits to generated
+    Phoenix modules; LXR may get its own generators later.
+  - doctor counts `@moduledoc false` as documented, so the credo check is
+    enabled where credo is a dependency; otherwise a notice points to the
+    credo/vibe_kit task. The `@moduledoc false` in Phoenix's
+    `application.ex` is replaced with a real moduledoc.
 - [ ] **sobelow** (repo moved to `sobelow/sobelow`): `--skip --exit`.
       Non-Phoenix projects get a `.sobelow-conf` with `router: :none`.
 - [ ] Every task updates config safely when re-run and has `Igniter.Test`
