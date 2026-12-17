@@ -176,6 +176,40 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
       end
     end
 
+    # `mix new` generates hello/0 without a spec, so a fresh project would
+    # fail 100% spec coverage.
+    test "it adds a spec to the generated hello/0" do
+      lib = content(add_docs(test_project()), "lib/test.ex")
+
+      assert lib =~ "@spec hello() :: :world\n  def hello do"
+    end
+
+    test "it keeps a hello/0 that has a spec" do
+      lib =
+        "defmodule Test do\n  @moduledoc \"Test.\"\n\n  @doc \"Hi.\"\n  @spec hello() :: atom()\n  def hello do\n    :world\n  end\nend\n"
+
+      test_project(files: %{"lib/test.ex" => lib})
+      |> add_docs()
+      |> assert_unchanged("lib/test.ex")
+    end
+
+    test "it leaves a changed hello/0 alone" do
+      lib =
+        "defmodule Test do\n  @moduledoc \"Test.\"\n\n  @doc \"Hi.\"\n  def hello do\n    :mars\n  end\nend\n"
+
+      test_project(files: %{"lib/test.ex" => lib})
+      |> add_docs()
+      |> assert_unchanged("lib/test.ex")
+    end
+
+    test "it does nothing without the generated module" do
+      test_project()
+      |> Igniter.rm("lib/test.ex")
+      |> apply_igniter!()
+      |> add_docs()
+      |> refute_creates("lib/test.ex")
+    end
+
     test "it adds no doctor tool to .check.exs" do
       names = add_docs(test_project()) |> tools() |> Enum.map(&elem(&1, 0))
 

@@ -44,7 +44,9 @@ defmodule Mix.Tasks.Lxr.Add.Docs.Docs do
     must be 100%. Projects that depend on Phoenix start with low floors
     (45% doc, 60% moduledoc, 5% spec coverage overall, no per-module
     minimum), just under a fresh Phoenix project; raise them in
-    `.doctor.exs` as the generated code gets documented.
+    `.doctor.exs` as the generated code gets documented. The `hello/0`
+    that `mix new` generates gets the `@spec` it lacks, as long as it is
+    unchanged.
 
     ## The credo check
 
@@ -201,7 +203,39 @@ if Code.ensure_loaded?(Igniter) do
         on_exists: :skip
       )
       |> create_unless_exists(".doctor.exs", doctor_config(igniter))
+      |> spec_generated_hello()
     end
+
+    # `mix new` generates `hello/0` (returning `:world`) with a doc but no
+    # spec, so a fresh project would fail 100% spec coverage. Only that
+    # unchanged function gets a spec.
+    defp spec_generated_hello(igniter) do
+      path = "lib/#{Igniter.Project.Application.app_name(igniter)}.ex"
+
+      if Igniter.exists?(igniter, path),
+        do: Igniter.update_elixir_file(igniter, path, &add_hello_spec/1),
+        else: igniter
+    end
+
+    defp add_hello_spec(zipper) do
+      with nil <- Zipper.find(zipper, &hello_spec?/1),
+           %Zipper{} = hello <- Zipper.find(zipper, &generated_hello?/1) do
+        {:ok, Zipper.insert_left(hello, Sourceror.parse_string!("@spec hello() :: :world"))}
+      else
+        _spec_or_no_hello -> {:ok, zipper}
+      end
+    end
+
+    defp hello_spec?({:@, _, [{:spec, _, [{:"::", _, [{:hello, _, _args}, _type]}]}]}), do: true
+    defp hello_spec?(_node), do: false
+
+    defp generated_hello?(
+           {:def, _, [{:hello, _, args}, [{{:__block__, _, [:do]}, {:__block__, _, [:world]}}]]}
+         )
+         when args in [nil, []],
+         do: true
+
+    defp generated_hello?(_node), do: false
 
     # `create_new_file/4` with `on_exists: :skip` still overwrites a file that
     # exists on disk but wasn't read into the igniter yet.
