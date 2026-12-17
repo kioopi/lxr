@@ -343,6 +343,16 @@ defmodule Mix.Tasks.Lxr.Add.DocsTest do
 
     # `mix credo gen.config` writes `enabled:`, and credo ignores `extra:`
     # next to it.
+    # The check only compiles when credo is loaded, so an LXR compiled
+    # before credo was added lacks it and credo skips it as undefined.
+    test "it recompiles LXR when credo is a dependency" do
+      credo_project() |> add_docs() |> assert_has_task("deps.compile", ["lxr", "--force"])
+    end
+
+    test "it doesn't recompile LXR without credo" do
+      refute {"deps.compile", ["lxr", "--force"]} in add_docs(test_project()).tasks
+    end
+
     test "it adds the check to an existing enabled list" do
       credo_exs = """
       %{configs: [%{name: "default", checks: %{enabled: [{Credo.Check.Readability.ModuleDoc, []}], disabled: []}}]}

@@ -135,6 +135,10 @@ installs into.
     (found in the final review)
   - any other shape (list-form `checks`, code that isn't a literal): keep
     the file, and a notice shows the line to add
+- credo is a dependency: `mix deps.compile lxr --force` is queued. The
+  check module only compiles when credo is loaded, so an LXR compiled
+  before credo was added lacks it and credo skips it as undefined (found by
+  e2e).
 - credo is not a dependency: a notice says the check isn't enabled and how
   to get it (install credo through the vibe_kit/credo task, then run
   `mix lxr.add.docs` again).

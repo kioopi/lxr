@@ -53,7 +53,8 @@ defmodule Mix.Tasks.Lxr.Add.Docs.Docs do
     doctor counts `@moduledoc false` as documented, so the credo check
     `Lxr.Credo.NoModuledocFalse` forbids it. When credo is a dependency, the
     check is added to `.credo.exs` (created if missing, on top of credo's
-    defaults). Without credo, a notice says how to get it; this task doesn't
+    defaults), and LXR is recompiled: the check only compiles when credo is
+    loaded. Without credo, a notice says how to get it; this task doesn't
     install credo. The `@moduledoc false` that Phoenix and `mix new --sup`
     put in `lib/<app>/application.ex` is replaced with a real moduledoc.
 
@@ -320,35 +321,42 @@ if Code.ensure_loaded?(Igniter) do
     defp moduledoc_false?(_node), do: false
 
     defp enable_credo_check(igniter) do
-      cond do
-        not Deps.has_dep?(igniter, :credo) ->
-          Igniter.add_notice(igniter, """
-          credo is not a dependency, so the credo check that forbids
-          `@moduledoc false` (Lxr.Credo.NoModuledocFalse) is not enabled.
-          doctor counts such modules as documented. Install credo (the
-          credo/vibe_kit setup), then run `mix lxr.add.docs` again.
-          """)
+      if Deps.has_dep?(igniter, :credo) do
+        igniter
+        |> add_check_to_credo_exs()
+        # The check only compiles when credo is loaded: an LXR compiled
+        # before credo was added lacks it, and credo skips it as undefined.
+        |> Igniter.add_task("deps.compile", ["lxr", "--force"])
+      else
+        Igniter.add_notice(igniter, """
+        credo is not a dependency, so the credo check that forbids
+        `@moduledoc false` (Lxr.Credo.NoModuledocFalse) is not enabled.
+        doctor counts such modules as documented. Install credo (the
+        credo/vibe_kit setup), then run `mix lxr.add.docs` again.
+        """)
+      end
+    end
 
-        not Igniter.exists?(igniter, ".credo.exs") ->
-          Igniter.create_new_file(igniter, ".credo.exs", """
-          # credo's default checks, plus LXR's.
-          %{
-            configs: [
-              %{
-                name: "default",
-                checks: %{
-                  extra: [
-                    # doctor counts `@moduledoc false` as documented.
-                    #{@check}
-                  ]
-                }
+    defp add_check_to_credo_exs(igniter) do
+      if Igniter.exists?(igniter, ".credo.exs") do
+        add_to_credo_exs(igniter)
+      else
+        Igniter.create_new_file(igniter, ".credo.exs", """
+        # credo's default checks, plus LXR's.
+        %{
+          configs: [
+            %{
+              name: "default",
+              checks: %{
+                extra: [
+                  # doctor counts `@moduledoc false` as documented.
+                  #{@check}
+                ]
               }
-            ]
-          }
-          """)
-
-        true ->
-          add_to_credo_exs(igniter)
+            }
+          ]
+        }
+        """)
       end
     end
 
